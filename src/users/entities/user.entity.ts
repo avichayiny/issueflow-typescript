@@ -17,7 +17,7 @@ export class User {
   email: string;
 
   @Column()
-  full_Name: string;
+  fullName: string;
 
   @Column({
     type: 'enum',

@@ -5,7 +5,7 @@ export class UpdateUserDto {
   @IsOptional()
   @IsString()
   @MinLength(1)
-  full_Name?: string;
+  fullName?: string;
 
   @IsOptional()
   @IsEnum(UserRole)

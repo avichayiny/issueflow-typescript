@@ -11,7 +11,7 @@ export class CreateUserDto {
 
   @IsString()
   @MinLength(1)
-  full_Name: string;
+  fullName: string;
 
   @IsEnum(UserRole)
   role: UserRole;

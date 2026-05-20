@@ -83,3 +83,24 @@ update-user.dto.ts - for updating fullName and role
 
 Let me know what tou want to do, and than we will move forward.
 "
+
+**Prompt Given to Copilot ,model - Claude 4.5:**
+"We are moving to Step 1.2 - Auth & JWT.
+
+We need to implement the Auth module with a few specific requirements to match the strict API contract:
+
+The system must protect all API endpoints using JWT-based authentication. 
+Features: 
+• POST /auth/login - accepts username and password, returns a signed JWT access token. 
+Page 1 of 6 
+• POST /auth/logout - invalidates the current token (server-side deny-list or stateless expiry). 
+• GET /auth/me - returns the profile of the currently authenticated user.
+
+Implement a global JwtAuthGuard that protects ALL endpoints by default, except POST /auth/login.
+
+Follow the readme contract exactly.
+
+Tell me which npm packages I need to install for NestJS JWT and Passport.
+
+Tell me what you want to do and let's move forward.
+"
