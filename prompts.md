@@ -33,3 +33,53 @@ Can you please explain:
 3. Based on the requirements document and README, are there any other critical global configurations we should add right now to some file to ensure that everything works properly for us later and we don't run into problems.
 
 Please give me a clear structural breakdown of the skeleton's architecture, and then provide the global code configuration needed for any file so we can complete our base infrastructure."
+
+# Phase 1: user-auth
+
+**Prompt Given to Copilot ,model - Claude 4.5::**
+"We are starting Phase 1 of the 'IssueFlow' project on the feature/user-auth branch. At this phase we will implement user managment and authentication.
+
+This is the instructions:
+2.1 User Management 
+The system must support a basic user registry. Each user record acts as the identity behind ticket 
+assignments and comments. 
+Features: 
+• Register a new user with: username, email, full_name, and role (ADMIN or DEVELOPER). 
+• Fetch a user by their id. 
+• Update a user's details (full name, role). 
+• Delete a user. 
+• Fetch all users. 
+Constraints: 
+• Role must be one of: ADMIN, DEVELOPER 
+2.2 Authentication 
+The system must protect all API endpoints using JWT-based authentication. 
+Features: 
+• POST /auth/login - accepts username and password, returns a signed JWT access token. 
+Page 1 of 6 
+IssueFlow | TDP 2026 Home Assignment  |  Confidential 
+• POST /auth/logout - invalidates the current token (server-side deny-list or stateless expiry). 
+• GET /auth/me - returns the profile of the currently authenticated user.
+
+I want to align you with our 3-step execution plan for this phase so you have the full architectural context. Do not generate code blocks yet, just acknowledge that you understand the proccess.
+
+Here is the plan we will execute together step-by-step:
+- **Step 1.1 (Users CRUD):** We will implement the Users module based strictly on the README contract. This includes the User Entity (id, username, email, fullName, role as 'ADMIN'/'DEVELOPER'), Create/Update DTOs, and the 5 core CRUD endpoints (including the special `POST /users/update/:userId` contract).
+- **Step 1.2 (Auth & JWT):** We will implement JWT authentication, including `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`, and apply a global JWT Guard to protect all endpoints except login.
+- **Step 1.3 (Testing):** We will write unit tests for our services and an E2E test to verify that unauthenticated requests correctly return a 401 Unauthorized error.
+
+Pat attention to README.md file that have the contract we follow.
+
+Confirm that you understand this entire workflow and are ready to assist me step-by-step."
+
+
+**Prompt Given to Copilot ,model - Claude 4.5:**
+" Let's build Step 1.1 (Users CRUD).
+
+We created users folder and files for user managment in DB.
+Please implement the following three files based on the README contract and the indtructions we discussed:
+user.entity.ts - for user features
+create-user.dto.ts - full class-validator validation for creating a user
+update-user.dto.ts - for updating fullName and role
+
+Let me know what tou want to do, and than we will move forward.
+"
