@@ -207,6 +207,46 @@ Also in user module, define the relations to the new entities.
 Please provide only the updated entity files and the necessary TypeScript enums with proper TypeORM annotations. Do not generate DTOs or services yet.
 
 
+**Prompt Given to Copilot ,model - Claude 4.5:**
+Let's implement Step 2.2 - Business Logic & CRUD for the core modules.
+Let's start with projects module.
+Following the README contract, we need to implement full CRUD and the Admin Soft-Delete features. Please generate the code for the DTOs, Service, and Controller:
+
+1. DTOs: Create CreateProjectDto and UpdateProjectDto with class-validator validation (name, description, ownerId).
+2. Service: Implement standard CRUD, ensuring soft-deleted projects are automatically filtered out from normal queries. Add findDeleted() and restore() methods for ADMIN users only.
+3. Controller: Map all endpoints exactly to the README contract.
+
+Please secure all endpoints with our JWT Auth Guard from Phase 1, and restrict the delete/restore endpoints to the 'ADMIN' role. Do not touch tickets or comments yet.
+
+
+**Prompt Given to Copilot ,model - Claude 4.5:**
+Let's continue with tickets module.
+Following the README contract, we need to implement full CRUD  Please generate the code for the DTOs, Service, and Controller:
+
+1. DTOs: Create CreateTicketDto and UpdateTicketDto using class-validatorEnforce explicit enums validation for status, priority, and type.
+
+2. Service: Implement CRUD. Note that fetching all active or deleted tickets must be filtered by projectId (via query params). Constraint 1: Validate that the linked Project and Assignee (User) exist. Constraint 2: A ticket CANNOT be updated once its status is 'DONE'. Constraint 3: Status transitions must only move FORWARD: TODO → IN_PROGRESS → IN_REVIEW → DONE. Backward transitions must throw a BadRequestException. Support softDelete(), findDeleted(), and restore().
+
+3. Controller: Map all endpoints exactly to the README contract.
+
+Secure all routes with our JwtAuthGuard and ensure ADMIN-only endpoints check for role === 'ADMIN'. Do not touch comments yet.
+
+
+**Prompt Given to Copilot ,model - Claude 4.5:**
+Let's continue with the Comments module.
+Following the README contract, please generate the code for the DTOs, Service, and Controller:
+
+1. DTOs: Create CreateCommentDto and UpdateCommentDto with class-validator validation for the content and authorId fields.
+
+2. Service: Implement CRUD. 
+   - Ensure fetching all comments is filtered by ticketId.
+   - Constraint 1: Validate that the linked Ticket and Author (User) exist.
+   - Constraint 2: Prevent simultaneous updates (Optimistic Locking) on comment edit, throwing a BadRequestException if a conflict occurs.
+
+3. Controller: Map all endpoints strictly to the nested README contract.
+
+Secure all routes with our JwtAuthGuard. Do not touch extended features yet.
+
 # 🛠️ System Instructions & AI Skills Applied
 
 To ensure high-quality code generation and strict compliance with the assignment guidelines, the following system rules and architectural constraints were enforced throughout the interactions:
