@@ -1,4 +1,7 @@
-import { Entity, PrimaryGeneratedColumn, Column } from 'typeorm';
+import { Entity, PrimaryGeneratedColumn, Column, OneToMany, ManyToMany } from 'typeorm';
+import { Project } from '../../projects/entities/project.entity';
+import { Ticket } from '../../tickets/entities/ticket.entity';
+import { Comment } from '../../comments/entities/comment.entity';
 
 export enum UserRole {
   ADMIN = 'ADMIN',
@@ -28,5 +31,18 @@ export class User {
     default: UserRole.DEVELOPER,
   })
   role: UserRole;
+
+
+  @OneToMany(() => Project, (project) => project.owner)
+  ownedProjects: Project[];
+
+  @OneToMany(() => Ticket, (ticket) => ticket.assignee)
+  assignedTickets: Ticket[];
+
+  @OneToMany(() => Comment, (comment) => comment.author)
+  authoredComments: Comment[];
+
+  @ManyToMany(() => Comment, (comment) => comment.mentionedUsers)
+  mentions: Comment[];
 }
 

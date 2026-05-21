@@ -40,25 +40,25 @@ Please give me a clear structural breakdown of the skeleton's architecture, and 
 "We are starting Phase 1 of the 'IssueFlow' project on the feature/user-auth branch. At this phase we will implement user managment and authentication.
 
 This is the instructions:
-2.1 User Management 
-The system must support a basic user registry. Each user record acts as the identity behind ticket 
-assignments and comments. 
-Features: 
-• Register a new user with: username, email, full_name, and role (ADMIN or DEVELOPER). 
-• Fetch a user by their id. 
-• Update a user's details (full name, role). 
-• Delete a user. 
-• Fetch all users. 
-Constraints: 
-• Role must be one of: ADMIN, DEVELOPER 
-2.2 Authentication 
-The system must protect all API endpoints using JWT-based authentication. 
-Features: 
-• POST /auth/login - accepts username and password, returns a signed JWT access token. 
-Page 1 of 6 
-IssueFlow | TDP 2026 Home Assignment  |  Confidential 
-• POST /auth/logout - invalidates the current token (server-side deny-list or stateless expiry). 
-• GET /auth/me - returns the profile of the currently authenticated user.
+    2.1 User Management 
+    The system must support a basic user registry. Each user record acts as the identity behind ticket 
+    assignments and comments. 
+    Features: 
+    • Register a new user with: username, email, full_name, and role (ADMIN or DEVELOPER). 
+    • Fetch a user by their id. 
+    • Update a user's details (full name, role). 
+    • Delete a user. 
+    • Fetch all users. 
+    Constraints: 
+    • Role must be one of: ADMIN, DEVELOPER 
+    2.2 Authentication 
+    The system must protect all API endpoints using JWT-based authentication. 
+    Features: 
+    • POST /auth/login - accepts username and password, returns a signed JWT access token. 
+    Page 1 of 6 
+    IssueFlow | TDP 2026 Home Assignment  |  Confidential 
+    • POST /auth/logout - invalidates the current token (server-side deny-list or stateless expiry). 
+    • GET /auth/me - returns the profile of the currently authenticated user.
 
 I want to align you with our 3-step execution plan for this phase so you have the full architectural context. Do not generate code blocks yet, just acknowledge that you understand the proccess.
 
@@ -123,8 +123,88 @@ Test that an authenticated user can perform the full CRUD operations on the /use
 Please ensure the NestJS application and database cleanups are handled correctly so the tests run smoothly without hanging.
 "
 
+# Phase 1: core entities - projects, tickets and comments
+**Prompt Given to AI, model - Gemini 3.5 Flash:**
+"We finished phase 1 and now we moving to phase 2.
 
+We want in this phase to create and define the entities - projects, tickets and comments, the relations between them and the DB , and to create their unit and e2e tests.
 
+Let's plan again this phase to sub steps and think on efficient proccess of work, and help me write prompt to copilot agent that gives it a context of that phase.
+"
+
+**Prompt Given to Copilot ,model - Claude 4.5:**
+"We are starting Phase 2 of the 'IssueFlow' project on the feature/phase_2_core-entities branch. In this phase, we will implement the entire core domain logic: Projects, Tickets, and Comments.
+
+These are the entity definitions in the assignment instructions:
+    2.3 Project Management 
+    Projects are the top-level containers that group related tickets together. 
+    Features: 
+    • Create a new project with: name, description, and owner (a userId). 
+    • Fetch a project by id. 
+    • Update a project's name or description. 
+    • Delete a project. 
+    • Fetch all projects. 
+    2.4 Ticket Management 
+    Tickets (also called issues) are the core work items tracked in the system. Each ticket belongs to 
+    exactly one project. 
+    Features: 
+    • Create a ticket with: title, description, status, priority, type, projectId, and 
+    optional assigneeId. 
+    • Fetch a ticket by its id. 
+    • Update a ticket's fields (title, description, status, priority, assigneeId). 
+    • Delete a ticket. 
+    • Fetch all tickets belonging to a given project. 
+    • Update a ticket - A ticket can’t be updated simultaneously by two users (or more) 
+    Constraints: 
+    • Status must be one of: TODO, IN_PROGRESS, IN_REVIEW, DONE. 
+    • Priority must be one of: LOW, MEDIUM, HIGH, CRITICAL. 
+    • Type must be one of: BUG, FEATURE, TECHNICAL. 
+    • A ticket can’t be updated once it’s DONE 
+    • A ticket's status may only move forward in the lifecycle: TODO → IN_PROGRESS → IN_REVIEW 
+    → DONE. Backward transitions are not allowed. 
+    2.5 Comment Management 
+    Users can leave comments on tickets to provide context, updates, or discussion. 
+    Features: 
+    • Add a comment to a ticket with: content and authorId. 
+    • Fetch all comments for a given ticket. 
+    • Update the content of an existing comment. 
+    • Delete a comment. 
+    • Two users can’t edit a comment in the same time (Admin/ Developer) 
+
+Here is the quick roadmap of what we will build step-by-step:
+1. Step 2.1: Entities & Relations (Project, Ticket, Comment entities with TypeORM relations, soft-delete fields, and @VersionColumn for optimistic locking).
+2. Step 2.2: Business Logic & CRUD (REST APIs, class-validator DTOs, forward-only ticket status transitions, and locking DONE tickets).
+3. Step 2.3: Testing (Unit tests for status rules and E2E tests for concurrency/soft-delete).
+
+Pat attention to README.md file that have the contract we follow.
+
+Do NOT generate any code blocks or controllers yet. Just acknowledge that you understand the 3 steps of this phase, and tell me if you are ready to start with Step 2.1.
+
+**Prompt Given to Copilot ,model - Claude 4.5:**
+"Let's implement Step 2.1: Entities & Relations.
+
+I have generated the modules, controllers, services, and spec files for projects, tickets, and comments.
+
+Please generate the complete, clean TypeScript code for only the following files inside their respective `entities` folders:
+
+1. Project Entity:
+   - Fields: id, name, description.
+   - Relations: owner (ManyToOne with User) and tickets (OneToMany with Ticket).
+   - Infrastructure: Add @DeleteDateColumn() for soft-delete support.
+
+2. Ticket Entity:
+   - Fields: id, title, description, status (Enum: TODO, IN_PROGRESS, IN_REVIEW, DONE), priority (Enum: LOW, MEDIUM, HIGH, CRITICAL), type (Enum: BUG, FEATURE, TECHNICAL), dueDate (Date, optional), and isOverdue (boolean, default false).
+   - Relations: project (ManyToOne with Project) and assignee (ManyToOne with User, optional).
+   - Infrastructure: Add @VersionColumn() for optimistic locking and @DeleteDateColumn() for soft-delete.
+
+3. Comment Entity:
+   - Fields: id, content.
+   - Relations: ticket (ManyToOne with Ticket) and author (ManyToOne with User).
+   - Infrastructure: Add @VersionColumn() for optimistic locking.
+
+Also in user module, define the relations to the new entities.
+
+Please provide only the updated entity files and the necessary TypeScript enums with proper TypeORM annotations. Do not generate DTOs or services yet.
 
 
 # 🛠️ System Instructions & AI Skills Applied
