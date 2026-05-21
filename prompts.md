@@ -247,6 +247,41 @@ Following the README contract, please generate the code for the DTOs, Service, a
 
 Secure all routes with our JwtAuthGuard. Do not touch extended features yet.
 
+
+**Prompt Given to Copilot ,model - Claude 4.5:**
+Let's implement Step 2.3 - Unit and E2E Testing for the modules.
+
+Starting with Projects module.
+
+Please generate the code for:
+1. src/projects/projects.service.spec.ts (Unit Test): Mock repositories and test that create() works when the owner exists, but throws NotFoundException if the ownerId doesn't exist. Test that findOne() and remove() (soft-delete) work as expected.
+2. test/projects.e2e-spec.ts (E2E Test): Test the HTTP endpoints (POST, GET, PATCH, DELETE) using supertest. Ensure they are protected by JwtAuthGuard (return 401 without token) and return 200 OK according to the README contract.
+
+Please provide the clean and complete testing code using Jest.
+
+**Prompt Given to Copilot ,model - Claude 4.5:**
+Let's continue with Tickets module.
+
+Please generate the code for src/tickets/tickets.service.spec.ts using Jest:
+1. Mock Ticket, Project, and User repositories.
+2. Test create(): Successfully creates a ticket when project exists.
+3. Test update() constraints: 
+   - Throws BadRequestException if the ticket status is already 'DONE'.
+   - Throws BadRequestException on backward status transitions (e.g., IN_REVIEW → IN_PROGRESS).
+   - Allows valid forward status transitions (e.g., TODO → IN_PROGRESS).
+
+Provide complete, clean testing code.
+
+**Prompt Given to Copilot ,model - Claude 4.5:**
+Let's continue with Comments module.
+
+Please generate the code for:
+1. src/comments/comments.service.spec.ts (Unit Test): Mock repositories and test that create() works when ticket and author exist. Test that update() throws BadRequestException if a concurrent update conflict occurs.
+2. src/comments/comments.controller.spec.ts (Controller Unit Test): Test that create() and findAllByTicket() correctly parse params and forward calls to the service.
+3. test/comments.e2e-spec.ts (E2E Test): Test nested HTTP endpoints using supertest. Ensure they are protected by JwtAuthGuard and return 200 OK with empty bodies on PATCH/DELETE according to the README contract.
+
+Please provide clean and complete testing code using Jest.
+
 # 🛠️ System Instructions & AI Skills Applied
 
 To ensure high-quality code generation and strict compliance with the assignment guidelines, the following system rules and architectural constraints were enforced throughout the interactions:
