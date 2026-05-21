@@ -33,3 +33,106 @@ Can you please explain:
 3. Based on the requirements document and README, are there any other critical global configurations we should add right now to some file to ensure that everything works properly for us later and we don't run into problems.
 
 Please give me a clear structural breakdown of the skeleton's architecture, and then provide the global code configuration needed for any file so we can complete our base infrastructure."
+
+# Phase 1: user-auth
+
+**Prompt Given to Copilot ,model - Claude 4.5::**
+"We are starting Phase 1 of the 'IssueFlow' project on the feature/user-auth branch. At this phase we will implement user managment and authentication.
+
+This is the instructions:
+2.1 User Management 
+The system must support a basic user registry. Each user record acts as the identity behind ticket 
+assignments and comments. 
+Features: 
+• Register a new user with: username, email, full_name, and role (ADMIN or DEVELOPER). 
+• Fetch a user by their id. 
+• Update a user's details (full name, role). 
+• Delete a user. 
+• Fetch all users. 
+Constraints: 
+• Role must be one of: ADMIN, DEVELOPER 
+2.2 Authentication 
+The system must protect all API endpoints using JWT-based authentication. 
+Features: 
+• POST /auth/login - accepts username and password, returns a signed JWT access token. 
+Page 1 of 6 
+IssueFlow | TDP 2026 Home Assignment  |  Confidential 
+• POST /auth/logout - invalidates the current token (server-side deny-list or stateless expiry). 
+• GET /auth/me - returns the profile of the currently authenticated user.
+
+I want to align you with our 3-step execution plan for this phase so you have the full architectural context. Do not generate code blocks yet, just acknowledge that you understand the proccess.
+
+Here is the plan we will execute together step-by-step:
+- **Step 1.1 (Users CRUD):** We will implement the Users module based strictly on the README contract. This includes the User Entity (id, username, email, fullName, role as 'ADMIN'/'DEVELOPER'), Create/Update DTOs, and the 5 core CRUD endpoints (including the special `POST /users/update/:userId` contract).
+- **Step 1.2 (Auth & JWT):** We will implement JWT authentication, including `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`, and apply a global JWT Guard to protect all endpoints except login.
+- **Step 1.3 (Testing):** We will write unit tests for our services and an E2E test to verify that unauthenticated requests correctly return a 401 Unauthorized error.
+
+Pat attention to README.md file that have the contract we follow.
+
+Confirm that you understand this entire workflow and are ready to assist me step-by-step."
+
+
+**Prompt Given to Copilot ,model - Claude 4.5:**
+" Let's build Step 1.1 (Users CRUD).
+
+We created users folder and files for user managment in DB.
+Please implement the following three files based on the README contract and the indtructions we discussed:
+user.entity.ts - for user features
+create-user.dto.ts - full class-validator validation for creating a user
+update-user.dto.ts - for updating fullName and role
+
+Let me know what tou want to do, and than we will move forward.
+"
+
+**Prompt Given to Copilot ,model - Claude 4.5:**
+"We are moving to Step 1.2 - Auth & JWT.
+
+We need to implement the Auth module with a few specific requirements to match the strict API contract:
+
+The system must protect all API endpoints using JWT-based authentication. 
+Features: 
+• POST /auth/login - accepts username and password, returns a signed JWT access token. 
+Page 1 of 6 
+• POST /auth/logout - invalidates the current token (server-side deny-list or stateless expiry). 
+• GET /auth/me - returns the profile of the currently authenticated user.
+
+Implement a global JwtAuthGuard that protects ALL endpoints by default, except POST /auth/login.
+
+Follow the readme contract exactly.
+
+Tell me which npm packages I need to install for NestJS JWT and Passport.
+
+Tell me what you want to do and let's move forward.
+"
+
+**Prompt Given to Copilot ,model - Claude 4.5:**
+"We are moving to Step 1.3 - unit and e2e test for users and auth modules.
+
+Please provide the complete TypeScript code for TWO separate test files: 
+1. test/auth.e2e-spec.ts 
+2. test/users.e2e-spec.ts
+
+Please implement the following tests:
+
+Authentication Flow: 
+Verify that all endpoints are locked by default (return 401 without a token).Test a complete user journey: creating a new user, logging in with their credentials to get a JWT, and using that JWT to successfully fetch the user's profile on /auth/me. Make sure we don't accidentally leak the password field in the response when a user is created.
+
+Users CRUD:
+Test that an authenticated user can perform the full CRUD operations on the /users routes (Get all, Get by ID, Update, and Delete) as defined in our initial setup.
+
+Please ensure the NestJS application and database cleanups are handled correctly so the tests run smoothly without hanging.
+"
+
+
+
+
+
+# 🛠️ System Instructions & AI Skills Applied
+
+To ensure high-quality code generation and strict compliance with the assignment guidelines, the following system rules and architectural constraints were enforced throughout the interactions:
+
+1. **Contract-First Enforcement:** The AI was explicitly instructed to prioritize the API contracts defined in `README.md` over generic NestJS patterns (e.g., matching custom route signatures like `POST /users/update/:userId`).
+2. **Strict Encapsulation:** Zero tolerance for sensitive data leakage. The AI was directed to verify that Entity definitions and interceptors/guards ensure the `password` field is never sent back over the network.
+3. **Framework Best Practices:** Leveraged NestJS dependency injection context for building isolated unit test metadata blocks, using `getRepositoryToken` to introduce clean unit double mocks instead of polluting the production database container.
+
+
