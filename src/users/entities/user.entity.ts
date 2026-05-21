@@ -19,6 +19,9 @@ export class User {
   @Column()
   fullName: string;
 
+  @Column()
+  password: string;
+
   @Column({
     type: 'enum',
     enum: UserRole,
@@ -26,3 +29,4 @@ export class User {
   })
   role: UserRole;
 }
+

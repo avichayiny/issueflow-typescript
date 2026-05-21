@@ -104,3 +104,35 @@ Tell me which npm packages I need to install for NestJS JWT and Passport.
 
 Tell me what you want to do and let's move forward.
 "
+
+**Prompt Given to Copilot ,model - Claude 4.5:**
+"We are moving to Step 1.3 - unit and e2e test for users and auth modules.
+
+Please provide the complete TypeScript code for TWO separate test files: 
+1. test/auth.e2e-spec.ts 
+2. test/users.e2e-spec.ts
+
+Please implement the following tests:
+
+Authentication Flow: 
+Verify that all endpoints are locked by default (return 401 without a token).Test a complete user journey: creating a new user, logging in with their credentials to get a JWT, and using that JWT to successfully fetch the user's profile on /auth/me. Make sure we don't accidentally leak the password field in the response when a user is created.
+
+Users CRUD:
+Test that an authenticated user can perform the full CRUD operations on the /users routes (Get all, Get by ID, Update, and Delete) as defined in our initial setup.
+
+Please ensure the NestJS application and database cleanups are handled correctly so the tests run smoothly without hanging.
+"
+
+
+
+
+
+# 🛠️ System Instructions & AI Skills Applied
+
+To ensure high-quality code generation and strict compliance with the assignment guidelines, the following system rules and architectural constraints were enforced throughout the interactions:
+
+1. **Contract-First Enforcement:** The AI was explicitly instructed to prioritize the API contracts defined in `README.md` over generic NestJS patterns (e.g., matching custom route signatures like `POST /users/update/:userId`).
+2. **Strict Encapsulation:** Zero tolerance for sensitive data leakage. The AI was directed to verify that Entity definitions and interceptors/guards ensure the `password` field is never sent back over the network.
+3. **Framework Best Practices:** Leveraged NestJS dependency injection context for building isolated unit test metadata blocks, using `getRepositoryToken` to introduce clean unit double mocks instead of polluting the production database container.
+
+
