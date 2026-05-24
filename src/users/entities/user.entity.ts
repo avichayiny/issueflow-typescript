@@ -1,4 +1,4 @@
-import { Entity, PrimaryGeneratedColumn, Column, OneToMany, ManyToMany } from 'typeorm';
+import { Entity, PrimaryGeneratedColumn, Column, OneToMany, ManyToMany, CreateDateColumn } from 'typeorm';
 import { Project } from '../../projects/entities/project.entity';
 import { Ticket } from '../../tickets/entities/ticket.entity';
 import { Comment } from '../../comments/entities/comment.entity';
@@ -32,6 +32,8 @@ export class User {
   })
   role: UserRole;
 
+  @CreateDateColumn({ name: 'created_at' })
+  createdAt: Date;
 
   @OneToMany(() => Project, (project) => project.owner)
   ownedProjects: Project[];

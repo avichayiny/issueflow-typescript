@@ -4,6 +4,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { Ticket } from './entities/ticket.entity';
 import { Project } from '../projects/entities/project.entity';
 import { User } from '../users/entities/user.entity';
+import { AuditLogsService } from '../audit-logs/audit-logs.service'; 
 import { NotFoundException, BadRequestException } from '@nestjs/common';
 import { Repository } from 'typeorm';
 import { TicketStatus, TicketPriority, TicketType } from './entities/ticket-enums';
@@ -28,6 +29,8 @@ describe('TicketsService', () => {
 
   const mockUserRepository = {
     findOne: jest.fn(),
+    find: jest.fn().mockResolvedValue([]),
+    createQueryBuilder: jest.fn().mockReturnThis(),
   };
 
   beforeEach(async () => {
@@ -46,6 +49,10 @@ describe('TicketsService', () => {
           provide: getRepositoryToken(User),
           useValue: mockUserRepository,
         },
+        {
+          provide: AuditLogsService, 
+          useValue: { logAction: jest.fn().mockResolvedValue({}) },
+        },
       ],
     }).compile();
 
@@ -61,11 +68,13 @@ describe('TicketsService', () => {
 
   describe('create', () => {
     it('should successfully create a ticket if the project exists', async () => {
-      const dto = { title: 'Fix Bug', type: TicketType.BUG, projectId: 1 };
+      const dto = { title: 'Fix Bug', type: TicketType.BUG, projectId: 1, assigneeId: 5 };
       const mockProject = { id: 1, name: 'Project 1' } as Project;
+      const mockUser = { id: 5, username: 'dev_user', role: 'DEVELOPER' } as User; 
       const mockSavedTicket = { id: 100, ...dto, project: mockProject, status: TicketStatus.TODO, isOverdue: false };
 
       mockProjectRepository.findOne.mockResolvedValue(mockProject);
+      mockUserRepository.findOne.mockResolvedValue(mockUser); 
       mockTicketRepository.create.mockReturnValue(mockSavedTicket);
       mockTicketRepository.save.mockResolvedValue(mockSavedTicket);
 

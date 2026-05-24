@@ -7,6 +7,9 @@ import { User } from '../users/entities/user.entity';
 import { CreateTicketDto } from './dto/create-ticket.dto';
 import { UpdateTicketDto } from './dto/update-ticket.dto';
 import { TicketStatus } from './entities/ticket-enums';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { AuditAction, AuditEntityType, AuditActor } from '../audit-logs/entities/audit-log.entity';
+import { UserRole } from '../users/entities/user.entity';
 
 @Injectable()
 export class TicketsService {
@@ -24,6 +27,7 @@ export class TicketsService {
     private readonly projectRepository: Repository<Project>,
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
+    private readonly auditLogsService: AuditLogsService,
   ) {}
 
   private checkOverdue(ticket: Ticket): Ticket {
@@ -35,6 +39,35 @@ export class TicketsService {
     return ticket;
   }
 
+  private async autoAssignDeveloper(projectId: number): Promise<User | null> {
+    const developers = await this.userRepository
+      .createQueryBuilder('user')
+      .where('user.role = :role', { role: UserRole.DEVELOPER })
+      .orderBy('user.created_at', 'ASC')
+      .getMany();
+
+    if (developers.length === 0) {
+      return null;
+    }
+
+    const workloads = await Promise.all(
+      developers.map(async (dev) => {
+        const openCount = await this.ticketRepository.count({
+          where: {
+            assigneeId: dev.id,
+            projectId,
+            status: Not(TicketStatus.DONE),
+          },
+        });
+        return { developer: dev, openCount };
+      }),
+    );
+
+    workloads.sort((a, b) => a.openCount - b.openCount);
+
+    return workloads[0].developer;
+  }
+
   async create(createTicketDto: CreateTicketDto): Promise<Ticket> {
     const project = await this.projectRepository.findOne({ where: { id: createTicketDto.projectId } });
     if (!project) {
@@ -42,10 +75,17 @@ export class TicketsService {
     }
 
     let assignee = null;
+    let autoAssigned = false;
+
     if (createTicketDto.assigneeId) {
       assignee = await this.userRepository.findOne({ where: { id: createTicketDto.assigneeId } });
       if (!assignee) {
         throw new NotFoundException(`User with ID ${createTicketDto.assigneeId} not found`);
+      }
+    } else {
+      assignee = await this.autoAssignDeveloper(createTicketDto.projectId);
+      if (assignee) {
+        autoAssigned = true;
       }
     }
 
@@ -57,6 +97,17 @@ export class TicketsService {
     });
 
     const savedTicket = await this.ticketRepository.save(ticket);
+
+    if (autoAssigned && assignee) {
+      await this.auditLogsService.logAction(
+        AuditAction.AUTO_ASSIGN,
+        AuditEntityType.TICKET,
+        savedTicket.id,
+        null,
+        AuditActor.SYSTEM,
+      );
+    }
+
     return this.checkOverdue(savedTicket); 
   }
 

@@ -3,6 +3,7 @@ import { ProjectsService } from './projects.service';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Project } from './entities/project.entity';
 import { User } from '../users/entities/user.entity';
+import { Ticket } from '../tickets/entities/ticket.entity';
 import { NotFoundException } from '@nestjs/common';
 import { Repository } from 'typeorm';
 
@@ -34,6 +35,10 @@ describe('ProjectsService', () => {
         {
           provide: getRepositoryToken(User),
           useValue: mockUserRepository,
+        },
+        {
+          provide: getRepositoryToken(Ticket), 
+          useValue: { createQueryBuilder: jest.fn() },
         },
       ],
     }).compile();
