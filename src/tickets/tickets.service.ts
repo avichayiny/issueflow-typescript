@@ -1,0 +1,155 @@
+import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository, Not, IsNull } from 'typeorm';
+import { Ticket } from './entities/ticket.entity';
+import { Project } from '../projects/entities/project.entity';
+import { User } from '../users/entities/user.entity';
+import { CreateTicketDto } from './dto/create-ticket.dto';
+import { UpdateTicketDto } from './dto/update-ticket.dto';
+import { TicketStatus } from './entities/ticket-enums';
+
+@Injectable()
+export class TicketsService {
+  private readonly statusOrder = [
+    TicketStatus.TODO,
+    TicketStatus.IN_PROGRESS,
+    TicketStatus.IN_REVIEW,
+    TicketStatus.DONE,
+  ];
+
+  constructor(
+    @InjectRepository(Ticket)
+    private readonly ticketRepository: Repository<Ticket>,
+    @InjectRepository(Project)
+    private readonly projectRepository: Repository<Project>,
+    @InjectRepository(User)
+    private readonly userRepository: Repository<User>,
+  ) {}
+
+  private checkOverdue(ticket: Ticket): Ticket {
+    if (ticket.dueDate && ticket.status !== TicketStatus.DONE) {
+      ticket.isOverdue = new Date() > new Date(ticket.dueDate);
+    } else {
+      ticket.isOverdue = false;
+    }
+    return ticket;
+  }
+
+  async create(createTicketDto: CreateTicketDto): Promise<Ticket> {
+    const project = await this.projectRepository.findOne({ where: { id: createTicketDto.projectId } });
+    if (!project) {
+      throw new NotFoundException(`Project with ID ${createTicketDto.projectId} not found`);
+    }
+
+    let assignee = null;
+    if (createTicketDto.assigneeId) {
+      assignee = await this.userRepository.findOne({ where: { id: createTicketDto.assigneeId } });
+      if (!assignee) {
+        throw new NotFoundException(`User with ID ${createTicketDto.assigneeId} not found`);
+      }
+    }
+
+    const ticket = this.ticketRepository.create({
+      ...createTicketDto,
+      project,
+      assignee,
+      dueDate: createTicketDto.dueDate ? new Date(createTicketDto.dueDate) : null,
+    });
+
+    const savedTicket = await this.ticketRepository.save(ticket);
+    return this.checkOverdue(savedTicket); 
+  }
+
+  async findAllByProject(projectId: number): Promise<Ticket[]> {
+    const tickets = await this.ticketRepository.find({
+      where: { projectId },
+      relations: ['project', 'assignee'],
+    });
+    return tickets.map(ticket => this.checkOverdue(ticket)); 
+  }
+
+  async findOne(id: number): Promise<Ticket> {
+    const ticket = await this.ticketRepository.findOne({
+      where: { id },
+      relations: ['project', 'assignee'],
+    });
+    if (!ticket) {
+      throw new NotFoundException(`Ticket with ID ${id} not found`);
+    }
+    return this.checkOverdue(ticket); 
+  }
+
+  async update(id: number, updateTicketDto: UpdateTicketDto): Promise<Ticket> {
+    const ticket = await this.findOne(id);
+
+    if (ticket.status === TicketStatus.DONE) {
+      throw new BadRequestException('A ticket cannot be updated once it is DONE');
+    }
+
+    if (updateTicketDto.status) {
+      const currentIndex = this.statusOrder.indexOf(ticket.status);
+      const newIndex = this.statusOrder.indexOf(updateTicketDto.status);
+
+      if (newIndex < currentIndex) {
+        throw new BadRequestException(
+          `Backward status transitions are not allowed. Cannot move from ${ticket.status} to ${updateTicketDto.status}`,
+        );
+      }
+    }
+
+    if (updateTicketDto.assigneeId !== undefined) {
+      if (updateTicketDto.assigneeId === null) {
+        ticket.assignee = null;
+        ticket.assigneeId = null;
+      } else {
+        const assignee = await this.userRepository.findOne({ where: { id: updateTicketDto.assigneeId } });
+        if (!assignee) {
+          throw new NotFoundException(`User with ID ${updateTicketDto.assigneeId} not found`);
+        }
+        ticket.assignee = assignee;
+      }
+    }
+
+    if (updateTicketDto.dueDate) {
+      ticket.dueDate = new Date(updateTicketDto.dueDate);
+    }
+
+    Object.assign(ticket, updateTicketDto);
+    
+    try {
+      const savedTicket = await this.ticketRepository.save(ticket);
+      return this.checkOverdue(savedTicket);
+    } catch (error) {
+      throw new BadRequestException('The ticket was modified by another user. Please refresh and try again.');
+    }
+  }
+
+  async remove(id: number): Promise<void> {
+    const ticket = await this.findOne(id);
+    await this.ticketRepository.softDelete(ticket.id);
+  }
+
+  async findDeleted(projectId: number): Promise<Ticket[]> {
+    return this.ticketRepository.find({
+      withDeleted: true,
+      where: { 
+        projectId,
+        deletedAt: Not(IsNull()) 
+      },
+    });
+  }
+
+  async restore(id: number): Promise<void> {
+    const ticket = await this.ticketRepository.findOne({
+      where: { id },
+      withDeleted: true,
+    });
+    if (!ticket) {
+      throw new NotFoundException(`Ticket with ID ${id} not found`);
+    }
+    if (!ticket.deletedAt) {
+      throw new BadRequestException(`Ticket with ID ${id} is not deleted`);
+    }
+    await this.ticketRepository.restore(id);
+  }
+}
