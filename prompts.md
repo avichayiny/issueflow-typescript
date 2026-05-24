@@ -123,7 +123,7 @@ Test that an authenticated user can perform the full CRUD operations on the /use
 Please ensure the NestJS application and database cleanups are handled correctly so the tests run smoothly without hanging.
 "
 
-# Phase 1: core entities - projects, tickets and comments
+# Phase 2: core entities - projects, tickets and comments
 **Prompt Given to AI, model - Gemini 3.5 Flash:**
 "We finished phase 1 and now we moving to phase 2.
 
@@ -176,10 +176,10 @@ Here is the quick roadmap of what we will build step-by-step:
 2. Step 2.2: Business Logic & CRUD (REST APIs, class-validator DTOs, forward-only ticket status transitions, and locking DONE tickets).
 3. Step 2.3: Testing (Unit tests for status rules and E2E tests for concurrency/soft-delete).
 
-Pat attention to README.md file that have the contract we follow.
+Pay attention to README.md file that have the contract we follow.
 
 Do NOT generate any code blocks or controllers yet. Just acknowledge that you understand the 3 steps of this phase, and tell me if you are ready to start with Step 2.1.
-
+"
 **Prompt Given to Copilot ,model - Claude 4.5:**
 "Let's implement Step 2.1: Entities & Relations.
 
@@ -205,10 +205,10 @@ Please generate the complete, clean TypeScript code for only the following files
 Also in user module, define the relations to the new entities.
 
 Please provide only the updated entity files and the necessary TypeScript enums with proper TypeORM annotations. Do not generate DTOs or services yet.
-
+"
 
 **Prompt Given to Copilot ,model - Claude 4.5:**
-Let's implement Step 2.2 - Business Logic & CRUD for the core modules.
+"Let's implement Step 2.2 - Business Logic & CRUD for the core modules.
 Let's start with projects module.
 Following the README contract, we need to implement full CRUD and the Admin Soft-Delete features. Please generate the code for the DTOs, Service, and Controller:
 
@@ -217,10 +217,10 @@ Following the README contract, we need to implement full CRUD and the Admin Soft
 3. Controller: Map all endpoints exactly to the README contract.
 
 Please secure all endpoints with our JWT Auth Guard from Phase 1, and restrict the delete/restore endpoints to the 'ADMIN' role. Do not touch tickets or comments yet.
-
+"
 
 **Prompt Given to Copilot ,model - Claude 4.5:**
-Let's continue with tickets module.
+"Let's continue with tickets module.
 Following the README contract, we need to implement full CRUD  Please generate the code for the DTOs, Service, and Controller:
 
 1. DTOs: Create CreateTicketDto and UpdateTicketDto using class-validatorEnforce explicit enums validation for status, priority, and type.
@@ -230,10 +230,10 @@ Following the README contract, we need to implement full CRUD  Please generate t
 3. Controller: Map all endpoints exactly to the README contract.
 
 Secure all routes with our JwtAuthGuard and ensure ADMIN-only endpoints check for role === 'ADMIN'. Do not touch comments yet.
-
+"
 
 **Prompt Given to Copilot ,model - Claude 4.5:**
-Let's continue with the Comments module.
+"Let's continue with the Comments module.
 Following the README contract, please generate the code for the DTOs, Service, and Controller:
 
 1. DTOs: Create CreateCommentDto and UpdateCommentDto with class-validator validation for the content and authorId fields.
@@ -246,10 +246,10 @@ Following the README contract, please generate the code for the DTOs, Service, a
 3. Controller: Map all endpoints strictly to the nested README contract.
 
 Secure all routes with our JwtAuthGuard. Do not touch extended features yet.
-
+"
 
 **Prompt Given to Copilot ,model - Claude 4.5:**
-Let's implement Step 2.3 - Unit and E2E Testing for the modules.
+"Let's implement Step 2.3 - Unit and E2E Testing for the modules.
 
 Starting with Projects module.
 
@@ -271,9 +271,9 @@ Please generate the code for src/tickets/tickets.service.spec.ts using Jest:
    - Allows valid forward status transitions (e.g., TODO → IN_PROGRESS).
 
 Provide complete, clean testing code.
-
+"
 **Prompt Given to Copilot ,model - Claude 4.5:**
-Let's continue with Comments module.
+"Let's continue with Comments module.
 
 Please generate the code for:
 1. src/comments/comments.service.spec.ts (Unit Test): Mock repositories and test that create() works when ticket and author exist. Test that update() throws BadRequestException if a concurrent update conflict occurs.
@@ -281,6 +281,330 @@ Please generate the code for:
 3. test/comments.e2e-spec.ts (E2E Test): Test nested HTTP endpoints using supertest. Ensure they are protected by JwtAuthGuard and return 200 OK with empty bodies on PATCH/DELETE according to the README contract.
 
 Please provide clean and complete testing code using Jest.
+"
+
+# Phase 3: Extended Features
+**Prompt Given to AI, model - Gemini 3.5 Flash:**
+"We finished phase 2 and now we moving to phase 3.
+
+After we have created the entities that make up the project, we will now want to implement the following features of the system we are building:
+    3.1 Audit log 
+    The system must maintain a persistent, append-only record of all state-changing actions performed 
+    within the application. This ensures a transparent history of project and ticket evolutions. 
+    Features: 
+    • All state changing actions should be recorded – those that were manually requested by the user 
+    or automatically ran by the system. 
+    • Provide an endpoint to retrieve all logs, or filtered by a specific filed. 
+    3.2 Ticket Dependencies 
+    Tickets can depend on other tickets. A ticket cannot transition to DONE if it has unresolved blockers. 
+    Features: 
+    • Add a dependency: POST /tickets/{ticketId}/dependencies with body { 
+    "blockedBy": 42 } means ticket ticketId is blocked by ticket 42. 
+    • List dependencies: GET /tickets/{ticketId}/dependencies returns all tickets this ticket 
+    is blocked by. 
+    • Remove a dependency: DELETE /tickets/{ticketId}/dependencies/{blockerId}. 
+    Constraints: 
+    • Both tickets must exist and belong to the same project. 
+    3.3 Attachment Management 
+    Users can attach files to tickets (e.g. screenshots, logs, design assets).  
+    Constraints: 
+    • Maximum file size: 10 MB. Uploads exceeding this limit must be rejected. 
+    • Allowed file types: image/png, image/jpeg, application/pdf, text/plain. Reject all 
+    others. 
+    3.4 Ticket Export & Import 
+    Support bulk export and import of tickets for project migration, backups, or integrations with external 
+    tools. 
+    Features: 
+    • Export tickets: GET /tickets/export?projectId={id} returns a CSV file with all tickets 
+    for the project. Include fields: id, title, description, status, priority, type, 
+    assigneeId. 
+    • Import tickets: POST /tickets/import accepts a CSV file (multipart/form-data) and 
+    creates tickets in bulk. The request must specify the target projectId as a form field. Returns 
+    a summary: { "created": 42, "failed": 3, "errors": [...] }. 
+    Constraints: 
+    • The CSV format must handle commas and quotes inside field values correctly 
+    3.5 Soft Delete for Tickets and Projects 
+    Page 3 of 6 
+    IssueFlow | TDP 2026 Home Assignment  |  Confidential 
+    Tickets and projects can only be soft-deleted. Soft-deleted records are hidden from standard API 
+    responses but can be recovered or audited. 
+    Features: 
+    • GET /tickets/deleted?projectId={id} and GET /projects/deleted list only the 
+    soft-deleted records (ADMIN only). 
+    • POST /tickets/{id}/restore and POST /projects/{id}/restore recover a soft
+    deleted record (ADMIN only). 
+    3.6 @Mention Mechanism in Comments 
+    When a user includes @username inside a comment body, the mentioned user is notified and the 
+    association is persisted for later retrieval. 
+    Features: 
+    • GET /users/{userId}/mentions returns all comments where that user was mentioned, 
+    newest first. 
+    • Mention metadata is included in each comment response: mentionedUsers: [{ id, 
+    username, fullName }]. 
+    • On comment update the mention list is re-evaluated: newly added mentions are created, 
+    removed mentions are deleted. 
+    Constraints: 
+    • Mentions are case-insensitive when matching usernames. 
+    3.7 Auto-Scheduling Escalation Level on Tickets 
+    Tickets are automatically escalated in priority when they remain unresolved past a configured due date.  
+    Features: 
+    • Ticket creation and update accept an optional dueDate field (ISO-8601 datetime). 
+    • For each overdue ticket whose priority is below CRITICAL, the priority is promoted one level: 
+    LOW → MEDIUM → HIGH → CRITICAL. 
+    • When a ticket reaches CRITICAL and is still overdue, its is_overdue flag is set to true; this 
+    flag is visible in all GET responses. 
+    Constraints: 
+    • Escalation is idempotent: a CRITICAL ticket is never escalated further regardless of how far 
+    past due it is. 
+    • Escalation only applies to tickets for which dueDate has been set. 
+    • A manual priority change by a user (via PATCH /tickets/{id}) resets the auto-escalation 
+    state for that ticket (is_overdue is cleared, and the next escalation cycle re-evaluates from the 
+    new priority). 
+    • Escalation does not transition a ticket's status field; only the priority and is_overdue flag are 
+    modified. 
+    3.8 Auto Assignment to Users by Workload 
+    When a ticket is created without an explicit assigneeId, the system automatically selects the least
+    loaded DEVELOPER in the project. 
+    Page 4 of 6 
+    IssueFlow | TDP 2026 Home Assignment  |  Confidential 
+    Features: 
+    • On ticket creation, if assigneeId is not provided, the system queries all DEVELOPER. 
+    • Workload is defined as the count of non-DONE tickets currently assigned to each user within the 
+    same project. 
+    • The user with the lowest workload count is auto-assigned. Ties are broken by user registration 
+    order (oldest registrant first). 
+    • If no DEVELOPER users are linked to the project, the ticket is created with assigneeId = 
+    null (unassigned) without error. 
+    • GET /projects/{projectId}/workload returns a list of { userId, username, 
+    openTicketCount } for all users in the project, sorted by openTicketCount ascending. 
+    • Each auto-assignment is recorded in the Audit Log with actor = SYSTEM, action = 
+    AUTO_ASSIGN. 
+    Constraints: 
+    • Only users with role DEVELOPER are candidates for auto-assignment. ADMIN users are 
+    excluded. 
+    • Auto-assignment can be overridden at any time by explicitly providing assigneeId in a PATCH 
+    /tickets/{id} request. 
+    • Auto-assignment is not triggered on ticket update, only on creation when assigneeId is 
+    absent. 
+
+Please help me plan this phase into sub-phases, and how to properly divide the work in terms of the different features we have. 
+Pay attention that we need to create unit and e2e tests to every feature.
+"
+
+**Prompt Given to Copilot ,model - Claude 4.5:**
+"We are starting Phase 3 extended Features of the IssueFlow TypeScript/NestJS project.
+
+These are the features we would like to implement at this stage according to the instructions document:
+
+
+Our planned implementation strategy for Phase 3 consists of 4 strictly ordered development steps to prevent dependency breaks:
+- Phase 3.1: Audit Log Tete & Auto-Assignment (Workload Balancing)
+- Phase 3.2: Ticket Dependencies & Soft Delete
+- Phase 3.3: @Mentions Mechanism & Auto-Scheduling Escalation (Cron)
+- Phase 3.4: Attachment Management & CSV Export/Import
+
+For each step we will implement unit and e2e tests.
+
+Pay attention to README.md file that have the contract we follow.
+
+Do NOT generate any code blocks or controllers yet. Just acknowledge that you understand the 4 steps of this phase, and tell me if you are ready to start with Step 3.1.
+"
+
+**Prompt Given to Copilot ,model - Claude 4.5:**
+"Let's start with Step 3.1 - Part A: The Audit Log Infrastructure.
+I have already created the AuditLog entity and module.
+
+I need your help implementing the core infrastructure for it based on these simple requirements:
+1. Setup the AuditLog entity to track state-changing actions (CREATE, UPDATE, DELETE, AUTO_ASSIGN) on our entities (PROJECT, TICKET, COMMENT). We need to record who did it (performedBy), whether it was a 'USER' or the 'SYSTEM' (actor), and the timestamp.
+2. In the service, add a method to save a new log entry, and a method to fetch logs with optional filters (action, entityType, entityId, actor).
+3. In the controller, expose a GET `/audit-logs` endpoint that accepts these optional filters as query params, and protect it with our JwtAuthGuard.
+4. Make sure the service is exported from the module so other modules can use it later.
+
+Please provide the clean code for the entity, module, service, and controller.
+"
+**Prompt Given to Copilot ,model - Claude 4.5:**
+"The audit-logs infrastructure is ready. Now let's implement part B - the Auto-Assignment logic and the Workload endpoint for Phase 3.1 (3.8 in instructions file).
+
+Here is what we want to do now:
+1. Setup Auto-Assignment: When a new ticket is created without an assignee, the system should automatically pick the best developer. It needs to look at all DEVELOPERs in the project, count how many open (non-DONE) tickets each one has, and give the new ticket to the least loaded developer. If there's a tie, break it by picking the developer who registered first (oldest createdAt).
+2. Connect to Audit Logs: Every time the system does this auto-assignment, it must automatically create a log entry with actor: 'SYSTEM' and `action: 'AUTO_ASSIGN'`.
+3. Create Workload Endpoint: Add a GET `/projects/:projectId/workload` route that lets us see a list of all developers in a project and their open ticket counts, sorted from the least busy to the busiest.Follow the contract.
+
+Follow the instructions I gave you earlier for this section, and after the contract in the readme file.
+
+Please provide the clean code updates to make this happen.
+"
+
+**Prompt Given to Copilot ,model - Claude 4.5:**
+"Phase 3.1 code is fully working and compiling. Now, let's write the Unit Tests to lock down this feature before moving to Phase 3.2.
+
+Please implement the clean unit test code for:
+1. `src/audit-logs/audit-logs.service.spec.ts`: Test that `logAction` successfully saves a log, and `findAll` correctly queries with optional filters.
+2. `src/tickets/tickets.service.spec.ts`: Add new tests for our auto-assignment logic. Specifically, test that creating a ticket without an assignee automatically assigns it to the DEVELOPER with the lowest workload, and correctly breaks a tie by picking the older registered developer. Also, verify it triggers the AuditLog creation with actor: 'SYSTEM' and action: 'AUTO_ASSIGN'.
+
+Please provide the code for these two spec files.
+"
+**Prompt Given to Copilot ,model - Claude 4.5:**
+"Let's continue with Phase 3.2 - Ticket Dependencies & Soft Delete
+Let's start with Phase A - Ticket Dependencies.
+
+Follow the instructions:
+    3.2 Ticket Dependencies 
+    Tickets can depend on other tickets. A ticket cannot transition to DONE if it has unresolved blockers. 
+    Features: 
+    • Add a dependency: POST /tickets/{ticketId}/dependencies with body { 
+    "blockedBy": 42 } means ticket ticketId is blocked by ticket 42. 
+    • List dependencies: GET /tickets/{ticketId}/dependencies returns all tickets this ticket 
+    is blocked by. 
+    • Remove a dependency: DELETE /tickets/{ticketId}/dependencies/{blockerId}. 
+    Constraints: 
+    • Both tickets must exist and belong to the same project. 
+
+Please implement Section 3.2 (Ticket Dependencies) based on these simple rules:
+
+1. Create 3 new endpoints for Ticket Dependencies by the contract in README:
+    Ticket Dependencies APIs
+    API Description	Endpoint	Request Body	Response Status	Response Body
+    Add a dependency	POST /tickets/:ticketId/dependencies	{ "blockedBy": 42 }	200 OK	
+    List dependencies	GET /tickets/:ticketId/dependencies		200 OK	[ { "id": 42, "title": "Blocking ticket", "status": "IN_PROGRESS" } ]
+    Remove a dependency	DELETE /tickets/:ticketId/dependencies/:blockerId		200 OK
+
+2. Add Business Rules in the Service:
+   - When adding a dependency, check that both tickets exist and belong to the SAME project. If not, throw a BadRequestException.
+   - When returning the list of dependencies, format the response to return only: id, title, and status.
+
+3. Enforce Status Check on Update:
+   - Update the existing ticket update() method: If a user tries to change a ticket status to 'DONE', check its dependencies ('blockedBy' relation).
+   - If any blocking ticket is NOT 'DONE', throw a BadRequestException and reject the update.
+
+Please update tickets.controller.ts and tickets.service.ts without changing any existing features.
+"
+
+**Prompt Given to Copilot ,model - Claude 4.5:**
+"Let's continue with Part B - soft delete.
+
+According to the instructions we provided earlier and the endpoints in the contract, you will implement the soft deletion.
+Follow the contract:
+    Soft Delete APIs
+    Tickets and projects support soft delete only — deleted records are hidden from standard responses but can be restored by ADMIN users. Permanent (hard) deletion is not exposed through the API.
+
+    Tickets
+    API Description	Endpoint	Request Body	Response Status	Response Body
+    List soft-deleted tickets	GET /tickets/deleted?projectId=:projectId		200 OK	[ { "id": 1, "title": "...", "status": "TODO", "priority": "HIGH", "type": "BUG", "projectId": 1 } ]
+    Restore a soft-deleted ticket	POST /tickets/:ticketId/restore		200 OK	
+    Projects
+    API Description	Endpoint	Request Body	Response Status	Response Body
+    List soft-deleted projects	GET /projects/deleted		200 OK	[ { "id": 1, "name": "Sample Project", "description": "...", "ownerId": 1 } ]
+    Restore a soft-deleted project	POST /projects/:projectId/restore		200 OK	
+
+Also write unit and e2e tests for the whole step 3.2 - Ticket Dependencies & Soft Delete.
+choose the right existing file to implement.
+"
+
+**Prompt Given to Copilot ,model - Claude 4.5:**
+"Let's continue with Phase 3.3 - @Mentions Mechanism & Auto-Scheduling Escalation.
+Let's start with Phase A - @Mentions Mechanism - 3.6 in instructions file.
+
+Follow these instructions:
+    3.6 @Mention Mechanism in Comments 
+    When a user includes @username inside a comment body, the mentioned user is notified and the 
+    association is persisted for later retrieval. 
+    Features: 
+    • GET /users/{userId}/mentions returns all comments where that user was mentioned, 
+    newest first. 
+    • Mention metadata is included in each comment response: mentionedUsers: [{ id, 
+    username, fullName }]. 
+    • On comment update the mention list is re-evaluated: newly added mentions are created, 
+    removed mentions are deleted. 
+    Constraints: 
+    • Mentions are case-insensitive when matching usernames.
+
+Let's implement by these steps:
+1. In `CommentsService:
+   - Update create and update to extract usernames from the comment content using a case-insensitive regex (e.g., /@(\w+)/g).
+   - Find matching users in the database and populate the mentionedUsers relation. On update, re-evaluate the list (add new ones, remove deleted ones).
+2. In UsersController:
+   follow the contract:
+   Mentions APIs
+    API Description	Endpoint	Query Params	Response Status	Response Body
+    Get mentions for a user	GET /users/:userId/mentions	Optional: page, pageSize	200 OK	{ "data": [ { "id": 1, "ticketId": 3, "authorId": 2, "content": "Hey @jdoe ...", "mentionedUsers": [{ "id": 1, "username": "jdoe", "fullName": "John Doe" }] } ], "total": 10, "page": 1 }
+   - Ensure the response structure matches the assignment contract exactly.
+3. Tests:
+   - Add unit tests for case-insensitive mention matching in comments, and add an E2E test in test/tickets.e2e-spec.ts to verify the new pagination route.
+
+Please implement the feature. tell me first what you gonna do.
+"
+
+**Prompt Given to Copilot ,model - Claude 4.5:**
+"Let's continue with Part B - Auto-Scheduling, section 3.7 in the instructions file.
+
+These the instructions:
+    3.7 Auto-Scheduling Escalation Level on Tickets 
+    Tickets are automatically escalated in priority when they remain unresolved past a configured due date.  
+    Features: 
+    • Ticket creation and update accept an optional dueDate field (ISO-8601 datetime). 
+    • For each overdue ticket whose priority is below CRITICAL, the priority is promoted one level: 
+    LOW → MEDIUM → HIGH → CRITICAL. 
+    • When a ticket reaches CRITICAL and is still overdue, its is_overdue flag is set to true; this 
+    flag is visible in all GET responses. 
+    Constraints: 
+    • Escalation is idempotent: a CRITICAL ticket is never escalated further regardless of how far 
+    past due it is. 
+    • Escalation only applies to tickets for which dueDate has been set. 
+    • A manual priority change by a user (via PATCH /tickets/{id}) resets the auto-escalation 
+    state for that ticket (is_overdue is cleared, and the next escalation cycle re-evaluates from the 
+    new priority). 
+    • Escalation does not transition a ticket's status field; only the priority and is_overdue flag are 
+    modified.
+
+I already implemented the fields in ticket entity. Now we need to implement the business logic.
+
+Please do it. Implement the escalation logic with Cron job, and the manual priority change by update.
+Also implement unit and e2e tests.
+"
+**Prompt Given to Copilot ,model - Claude 4.5:**
+"Let's continue with Phase 3.4 - Attachment Management & Ticket Export & Import.
+Let's start with Phase A - Attachment Management - 3.3 in instructions file.
+
+Follow the instructions:
+    Attachment Management 
+    Users can attach files to tickets (e.g. screenshots, logs, design assets).  
+    Constraints: 
+    • Maximum file size: 10 MB. Uploads exceeding this limit must be rejected. 
+    • Allowed file types: image/png, image/jpeg, application/pdf, text/plain. Reject all 
+    others. 
+
+Please implement the endpoins by the contract:
+    Attachments APIs
+    API Description	Endpoint	Request Body	Response Status	Response Body
+    Upload attachment	POST /tickets/:ticketId/attachments	multipart/form-data: file	200 OK	{ "id": 1, "ticketId": 1, "filename": "screenshot.png", "contentType": "image/png" }
+    Delete attachment	DELETE /tickets/:ticketId/attachments/:attachmentId		200 OK	
+
+Create or verify Attachment entity (if not exists) with fields: id, filename, contentType, ticketId, and a ManyToOne relation to Ticket.
+Implement the validation of fule type and size, and unit and e2e tests.
+"
+
+**Prompt Given to Copilot ,model - Claude 4.5:**
+"Let's continue with Part B - Ticket Export & Import - 3.4 in instructions file.
+Follow the instructions:
+    Ticket Export & Import 
+    Support bulk export and import of tickets for project migration, backups, or integrations with external 
+    tools. 
+    Features: 
+    • Export tickets: GET /tickets/export?projectId={id} returns a CSV file with all tickets 
+    for the project. Include fields: id, title, description, status, priority, type, 
+    assigneeId. 
+    • Import tickets: POST /tickets/import accepts a CSV file (multipart/form-data) and 
+    creates tickets in bulk. The request must specify the target projectId as a form field. Returns 
+    a summary: { "created": 42, "failed": 3, "errors": [...] }. 
+    Constraints: 
+    • The CSV format must handle commas and quotes inside field values correctly
+
+We have the endpoins by the contract in the controller file. please implement the logic for these instructions.
+Also write unit and e2e tests.
+"
+
+
 
 # 🛠️ System Instructions & AI Skills Applied
 
@@ -289,5 +613,4 @@ To ensure high-quality code generation and strict compliance with the assignment
 1. **Contract-First Enforcement:** The AI was explicitly instructed to prioritize the API contracts defined in `README.md` over generic NestJS patterns (e.g., matching custom route signatures like `POST /users/update/:userId`).
 2. **Strict Encapsulation:** Zero tolerance for sensitive data leakage. The AI was directed to verify that Entity definitions and interceptors/guards ensure the `password` field is never sent back over the network.
 3. **Framework Best Practices:** Leveraged NestJS dependency injection context for building isolated unit test metadata blocks, using `getRepositoryToken` to introduce clean unit double mocks instead of polluting the production database container.
-
 

@@ -11,6 +11,7 @@ import { Repository } from 'typeorm';
 describe('ProjectsController (E2E)', () => {
   let app: INestApplication;
   let token: string;
+  let devToken: string;
   let projectId: number;
   let userId: number;
 
@@ -24,24 +25,37 @@ describe('ProjectsController (E2E)', () => {
     await app.init();
 
     const jwtService = app.get(JwtService);
-    token = jwtService.sign({ id: 1, username: 'adminUser', role: 'ADMIN' });
-
-    
     const userRepo = moduleFixture.get<Repository<User>>(getRepositoryToken(User));
     const projectRepo = moduleFixture.get<Repository<Project>>(getRepositoryToken(Project));
 
-    let testUser: any = await userRepo.findOne({ where: { username: 'e2e_owner' } });
-    if (!testUser) {
-      testUser = await userRepo.save({ 
-        username: 'e2e_owner', 
-        password: 'password',
-        email: 'owner@example.com',
-        fullName: 'E2E Owner'
-      } as any);
-    }
-    userId = testUser.id;
+    const uniqueStr = Date.now();
 
-    const testProject = await projectRepo.save(projectRepo.create({ name: 'Initial Proj', description: 'Pre-existing', ownerId: userId }));
+    const adminUser = await userRepo.save({
+      username: `admin_proj_${uniqueStr}`,
+      password: 'password',
+      email: `admin_proj_${uniqueStr}@example.com`,
+      fullName: 'Admin User',
+      role: 'ADMIN'
+    } as any);
+
+    const devUser = await userRepo.save({
+      username: `dev_proj_${uniqueStr}`,
+      password: 'password',
+      email: `dev_proj_${uniqueStr}@example.com`,
+      fullName: 'Dev User',
+      role: 'DEVELOPER'
+    } as any);
+
+    token = jwtService.sign({ sub: adminUser.id, username: adminUser.username, role: 'ADMIN' });
+    devToken = jwtService.sign({ sub: devUser.id, username: devUser.username, role: 'DEVELOPER' });
+
+    userId = devUser.id;
+
+    const testProject = await projectRepo.save(projectRepo.create({ 
+      name: `Initial Proj ${uniqueStr}`, 
+      description: 'Pre-existing', 
+      ownerId: userId 
+    }));
     projectId = testProject.id;
   });
 
@@ -72,6 +86,15 @@ describe('ProjectsController (E2E)', () => {
     });
   });
 
+  describe('/projects/:projectId/workload (GET)', () => {
+    it('should fetch project workload and return 200 OK', async () => {
+      return request(app.getHttpServer())
+        .get(`/projects/${projectId}/workload`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+    });
+  });
+
   describe('/projects/:projectId (PATCH)', () => {
     it('should update a project and return 200 OK', async () => {
       return request(app.getHttpServer())
@@ -82,10 +105,34 @@ describe('ProjectsController (E2E)', () => {
     });
   });
 
-  describe('/projects/:projectId (DELETE)', () => {
+  describe('/projects/:projectId (DELETE) & Soft Delete / Restore', () => {
     it('should soft-delete a project and return 200 OK', async () => {
       return request(app.getHttpServer())
         .delete(`/projects/${projectId}`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+    });
+
+    it('should reject non-admin from listing soft-deleted projects', async () => {
+      return request(app.getHttpServer())
+        .get('/projects/deleted')
+        .set('Authorization', `Bearer ${devToken}`)
+        .expect(403);
+    });
+
+    it('should allow admin to view soft-deleted projects', async () => {
+      const res = await request(app.getHttpServer())
+        .get('/projects/deleted')
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+
+      expect(Array.isArray(res.body)).toBe(true);
+      expect(res.body.some((p: any) => p.id === projectId)).toBe(true);
+    });
+
+    it('should allow admin to restore a soft-deleted project', async () => {
+      return request(app.getHttpServer())
+        .post(`/projects/${projectId}/restore`)
         .set('Authorization', `Bearer ${token}`)
         .expect(200);
     });

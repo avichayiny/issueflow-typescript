@@ -29,8 +29,7 @@ export class CommentsController {
     @Param('commentId', ParseIntPipe) commentId: number,
     @Body() updateCommentDto: UpdateCommentDto
   ) {
-    await this.commentsService.update(commentId, updateCommentDto);
-    
+    return await this.commentsService.update(commentId, updateCommentDto);
   }
 
   @Delete(':commentId')

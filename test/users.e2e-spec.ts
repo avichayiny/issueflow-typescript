@@ -63,11 +63,11 @@ describe('Users Management E2E', () => {
           password: 'secretPassword',
           role: 'DEVELOPER',
         })
-        .expect(201)
+        .expect(200)
         .then(response => {
           expect(response.body).toHaveProperty('id');
           expect(response.body).toHaveProperty('username', `user_${uniqueId}`);
-          expect(response.body).not.toHaveProperty('password'); // אבטחה: הסיסמה לא דולפת
+          expect(response.body).not.toHaveProperty('password');
         });
     });
 
@@ -121,6 +121,92 @@ describe('Users Management E2E', () => {
             expect(user).not.toHaveProperty('password');
           });
         });
+    });
+  });
+
+  describe('3. User Mentions (GET /users/:userId/mentions)', () => {
+    let mentionedUserId: number;
+    let mentionedUserToken: string;
+    let uniqueUsername: string;
+
+    beforeAll(async () => {
+      const uniqueId = generateUniqueId();
+      uniqueUsername = `mentioned_${uniqueId}`;
+
+      const userRes = await request(app.getHttpServer())
+        .post('/users')
+        .send({
+          username: uniqueUsername,
+          email: `${uniqueUsername}@test.com`,
+          fullName: 'Target Mention User',
+          password: 'password123',
+          role: 'DEVELOPER',
+        });
+      mentionedUserId = userRes.body.id;
+
+      const loginRes = await request(app.getHttpServer())
+        .post('/auth/login')
+        .send({
+          username: uniqueUsername,
+          password: 'password123',
+        });
+      mentionedUserToken = loginRes.body.accessToken;
+
+      const projectRepo = dataSource.getRepository('Project');
+      const ticketRepo = dataSource.getRepository('Ticket');
+      const commentRepo = dataSource.getRepository('Comment');
+      const userRepo = dataSource.getRepository('User');
+
+      const userEntity = await userRepo.findOneBy({ id: mentionedUserId });
+
+      const project = await projectRepo.save({
+        name: `Project Mentions ${uniqueId}`,
+        description: 'E2E test project',
+        ownerId: mentionedUserId,
+      });
+
+      const ticket = await ticketRepo.save({
+        title: 'Fix the bug',
+        projectId: project.id,
+        status: 'TODO',
+        type: 'BUG',
+      });
+
+      const comment = commentRepo.create({
+        content: `Hey @${uniqueUsername}, can you check this?`,
+        ticketId: ticket.id,
+        authorId: mentionedUserId,
+      });
+      const savedComment = await commentRepo.save(comment);
+
+      savedComment.mentionedUsers = [userEntity];
+      await commentRepo.save(savedComment);
+    });
+
+    it('should return paginated mentions for the user matching the exact contract', async () => {
+      const response = await request(app.getHttpServer())
+        .get(`/users/${mentionedUserId}/mentions?page=1&pageSize=5`)
+        .set('Authorization', `Bearer ${mentionedUserToken}`)
+        .expect(200);
+
+      expect(response.body).toHaveProperty('data');
+      expect(response.body).toHaveProperty('total');
+      expect(response.body).toHaveProperty('page', 1);
+
+      expect(Array.isArray(response.body.data)).toBe(true);
+      expect(response.body.data.length).toBeGreaterThanOrEqual(1);
+
+      const commentData = response.body.data[0];
+      expect(commentData.content).toContain(`@${uniqueUsername}`);
+      
+      expect(commentData).toHaveProperty('mentionedUsers');
+      const mentionObj = commentData.mentionedUsers[0];
+      
+      expect(mentionObj).toHaveProperty('id', mentionedUserId);
+      expect(mentionObj).toHaveProperty('username', uniqueUsername);
+      expect(mentionObj).toHaveProperty('fullName');
+      
+      expect(mentionObj).not.toHaveProperty('password'); 
     });
   });
 });

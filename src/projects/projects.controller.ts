@@ -29,6 +29,11 @@ export class ProjectsController {
     return this.projectsService.findDeleted();
   }
 
+  @Get(':projectId/workload')
+  getWorkload(@Param('projectId', ParseIntPipe) projectId: number) {
+    return this.projectsService.getWorkload(projectId);
+  }
+
   @Get(':projectId')
   findOne(@Param('projectId', ParseIntPipe) projectId: number) {
     return this.projectsService.findOne(projectId);
