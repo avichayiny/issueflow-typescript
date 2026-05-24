@@ -60,20 +60,20 @@ describe('Audit Logs & Workload Auto-Assignment (E2E)', () => {
     await app.close();
   });
 
-  it('🔒 GET /audit-logs - Should fail if token is missing', async () => {
+  it('GET /audit-logs - Should fail if token is missing', async () => {
     await request(app.getHttpServer())
       .get('/audit-logs')
       .expect(401);
   });
 
-  it('⚡ GET /projects/:id/workload - Should return status 200 OK', async () => {
+  it('GET /projects/:id/workload - Should return status 200 OK', async () => {
     await request(app.getHttpServer())
       .get(`/projects/${projectId}/workload`)
       .set('Authorization', `Bearer ${token}`)
       .expect(200);
   });
 
-  it('⚡ POST /tickets (Auto Assign) - Should create ticket and trigger system audit log', async () => {
+  it('POST /tickets (Auto Assign) - Should create ticket and trigger system audit log', async () => {
     await request(app.getHttpServer())
       .post('/tickets')
       .set('Authorization', `Bearer ${token}`)

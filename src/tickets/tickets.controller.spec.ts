@@ -3,7 +3,7 @@ import { TicketsController } from './tickets.controller';
 import { TicketsService } from './tickets.service';
 import { CreateTicketDto } from './dto/create-ticket.dto';
 import { TicketType } from './entities/ticket-enums';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 
 describe('TicketsController', () => {
   let controller: TicketsController;
@@ -15,6 +15,11 @@ describe('TicketsController', () => {
     findOne: jest.fn().mockResolvedValue({ id: 100, title: 'Test Ticket' }),
     update: jest.fn().mockResolvedValue(undefined),
     remove: jest.fn().mockResolvedValue(undefined),
+    addDependency: jest.fn().mockResolvedValue(undefined),
+    getDependencies: jest.fn().mockResolvedValue([{ id: 42, title: 'Blocker' }]),
+    removeDependency: jest.fn().mockResolvedValue(undefined),
+    findDeleted: jest.fn().mockResolvedValue([{ id: 200, title: 'Deleted' }]),
+    restore: jest.fn().mockResolvedValue(undefined),
   };
 
   beforeEach(async () => {
@@ -53,9 +58,44 @@ describe('TicketsController', () => {
     });
 
     it('should throw BadRequestException if projectId query param is missing', () => {
-  expect(() => controller.findAllByProject('')).toThrow(
-    BadRequestException,
-  );
-});
+      expect(() => controller.findAllByProject('')).toThrow(BadRequestException);
+    });
+  });
+
+  describe('3.2 Dependencies Endpoints', () => {
+    it('POST /dependencies should call service.addDependency', async () => {
+      await controller.addDependency(1, { blockedBy: 42 });
+      expect(service.addDependency).toHaveBeenCalledWith(1, 42);
+    });
+
+    it('GET /dependencies should return mapped blockers', async () => {
+      const result = await controller.getDependencies(1);
+      expect(service.getDependencies).toHaveBeenCalledWith(1);
+      expect(result).toEqual([{ id: 42, title: 'Blocker' }]);
+    });
+
+    it('DELETE /dependencies/:blockerId should call service.removeDependency', async () => {
+      await controller.removeDependency(1, 42);
+      expect(service.removeDependency).toHaveBeenCalledWith(1, 42);
+    });
+  });
+
+  describe('3.5 Soft Delete Endpoints', () => {
+    it('GET /deleted should throw ForbiddenException if user is not an ADMIN', () => {
+      const mockReq = { user: { role: 'DEVELOPER' } };
+      expect(() => controller.findDeleted('1', mockReq)).toThrow(ForbiddenException);
+    });
+
+    it('GET /deleted should call service.findDeleted if user is an ADMIN', async () => {
+      const mockReq = { user: { role: 'ADMIN' } };
+      const result = await controller.findDeleted('1', mockReq);
+      expect(service.findDeleted).toHaveBeenCalledWith(1);
+      expect(result).toEqual([{ id: 200, title: 'Deleted' }]);
+    });
+
+    it('POST /restore should throw ForbiddenException if user is not an ADMIN', async () => {
+      const mockReq = { user: { role: 'DEVELOPER' } };
+      await expect(controller.restore(1, mockReq)).rejects.toThrow(ForbiddenException);
+    });
   });
 });

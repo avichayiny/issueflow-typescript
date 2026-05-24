@@ -146,6 +146,23 @@ export class TicketsService {
           `Backward status transitions are not allowed. Cannot move from ${ticket.status} to ${updateTicketDto.status}`,
         );
       }
+
+      // Check if trying to transition to DONE
+      if (updateTicketDto.status === TicketStatus.DONE) {
+        const ticketWithDeps = await this.ticketRepository.findOne({
+          where: { id },
+          relations: ['blockedBy'],
+        });
+
+        if (ticketWithDeps && ticketWithDeps.blockedBy && ticketWithDeps.blockedBy.length > 0) {
+          const unresolved = ticketWithDeps.blockedBy.filter(dep => dep.status !== TicketStatus.DONE);
+          if (unresolved.length > 0) {
+            throw new BadRequestException(
+              `Cannot transition ticket to DONE: ${unresolved.length} blocking ticket(s) are not yet resolved`,
+            );
+          }
+        }
+      }
     }
 
     if (updateTicketDto.assigneeId !== undefined) {
@@ -202,5 +219,81 @@ export class TicketsService {
       throw new BadRequestException(`Ticket with ID ${id} is not deleted`);
     }
     await this.ticketRepository.restore(id);
+  }
+
+  async addDependency(ticketId: number, blockedByTicketId: number): Promise<void> {
+    const ticket = await this.ticketRepository.findOne({
+      where: { id: ticketId },
+      relations: ['project', 'blockedBy'], 
+    });
+    if (!ticket) {
+      throw new NotFoundException(`Ticket with ID ${ticketId} not found`);
+    }
+
+    const blockedByTicket = await this.ticketRepository.findOne({
+      where: { id: blockedByTicketId },
+      relations: ['project'],
+    });
+    if (!blockedByTicket) {
+      throw new NotFoundException(`Ticket with ID ${blockedByTicketId} not found`);
+    }
+
+    if (ticket.projectId !== blockedByTicket.projectId) {
+      throw new BadRequestException('Both tickets must belong to the same project');
+    }
+
+    if (ticketId === blockedByTicketId) {
+      throw new BadRequestException('A ticket cannot be blocked by itself');
+    }
+
+    ticket.blockedBy = ticket.blockedBy || [];
+    if (!ticket.blockedBy.find(t => t.id === blockedByTicketId)) {
+      ticket.blockedBy.push(blockedByTicket);
+    }
+
+    await this.ticketRepository.save(ticket);
+  }
+  async getDependencies(ticketId: number): Promise<Array<{ id: number; title: string; status: string }>> {
+    const ticket = await this.ticketRepository.findOne({
+      where: { id: ticketId },
+      relations: ['blockedBy'],
+    });
+    if (!ticket) {
+      throw new NotFoundException(`Ticket with ID ${ticketId} not found`);
+    }
+
+    return (ticket.blockedBy || []).map(dep => ({
+      id: dep.id,
+      title: dep.title,
+      status: dep.status,
+    }));
+  }
+
+  async removeDependency(ticketId: number, blockedByTicketId: number): Promise<void> {
+    const ticket = await this.ticketRepository.findOne({
+      where: { id: ticketId },
+      relations: ['project', 'blockedBy'],
+    });
+    if (!ticket) {
+      throw new NotFoundException(`Ticket with ID ${ticketId} not found`);
+    }
+
+    const blockedByTicket = await this.ticketRepository.findOne({
+      where: { id: blockedByTicketId },
+      relations: ['project'],
+    });
+    if (!blockedByTicket) {
+      throw new NotFoundException(`Ticket with ID ${blockedByTicketId} not found`);
+    }
+
+    if (ticket.projectId !== blockedByTicket.projectId) {
+      throw new BadRequestException('Both tickets must belong to the same project');
+    }
+
+    if (ticket.blockedBy) {
+      ticket.blockedBy = ticket.blockedBy.filter(t => t.id !== blockedByTicketId);
+    }
+
+    await this.ticketRepository.save(ticket);
   }
 }

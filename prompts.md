@@ -436,7 +436,7 @@ Please provide the clean code updates to make this happen.
 "
 
 **Prompt Given to Copilot ,model - Claude 4.5:**
-"Phase 3.1 code is fully working and compiling with 0 errors. Now, let's write the Unit Tests to lock down this feature before moving to Phase 3.2.
+"Phase 3.1 code is fully working and compiling. Now, let's write the Unit Tests to lock down this feature before moving to Phase 3.2.
 
 Please implement the clean unit test code for:
 1. `src/audit-logs/audit-logs.service.spec.ts`: Test that `logAction` successfully saves a log, and `findAll` correctly queries with optional filters.
@@ -444,6 +444,65 @@ Please implement the clean unit test code for:
 
 Please provide the code for these two spec files.
 "
+**Prompt Given to Copilot ,model - Claude 4.5:**
+"Let's continue with Section 3.2 - Ticket Dependencies & Soft Delete
+Let's start with Phase A - Ticket Dependencies.
+
+Follow the instructions:
+    3.2 Ticket Dependencies 
+    Tickets can depend on other tickets. A ticket cannot transition to DONE if it has unresolved blockers. 
+    Features: 
+    • Add a dependency: POST /tickets/{ticketId}/dependencies with body { 
+    "blockedBy": 42 } means ticket ticketId is blocked by ticket 42. 
+    • List dependencies: GET /tickets/{ticketId}/dependencies returns all tickets this ticket 
+    is blocked by. 
+    • Remove a dependency: DELETE /tickets/{ticketId}/dependencies/{blockerId}. 
+    Constraints: 
+    • Both tickets must exist and belong to the same project. 
+
+Please implement Section 3.2 (Ticket Dependencies) based on these simple rules:
+
+1. Create 3 new endpoints for Ticket Dependencies by the contract in README:
+    Ticket Dependencies APIs
+    API Description	Endpoint	Request Body	Response Status	Response Body
+    Add a dependency	POST /tickets/:ticketId/dependencies	{ "blockedBy": 42 }	200 OK	
+    List dependencies	GET /tickets/:ticketId/dependencies		200 OK	[ { "id": 42, "title": "Blocking ticket", "status": "IN_PROGRESS" } ]
+    Remove a dependency	DELETE /tickets/:ticketId/dependencies/:blockerId		200 OK
+
+2. Add Business Rules in the Service:
+   - When adding a dependency, check that both tickets exist and belong to the SAME project. If not, throw a BadRequestException.
+   - When returning the list of dependencies, format the response to return only: id, title, and status.
+
+3. Enforce Status Check on Update:
+   - Update the existing ticket update() method: If a user tries to change a ticket status to 'DONE', check its dependencies ('blockedBy' relation).
+   - If any blocking ticket is NOT 'DONE', throw a BadRequestException and reject the update.
+
+Please update tickets.controller.ts and tickets.service.ts without changing any existing features.
+"
+
+**Prompt Given to Copilot ,model - Claude 4.5:**
+"Let's continue with Part B - soft delete.
+
+According to the instructions we provided earlier and the endpoints in the contract, you will implement the soft deletion.
+Follow the contract:
+    Soft Delete APIs
+    Tickets and projects support soft delete only — deleted records are hidden from standard responses but can be restored by ADMIN users. Permanent (hard) deletion is not exposed through the API.
+
+    Tickets
+    API Description	Endpoint	Request Body	Response Status	Response Body
+    List soft-deleted tickets	GET /tickets/deleted?projectId=:projectId		200 OK	[ { "id": 1, "title": "...", "status": "TODO", "priority": "HIGH", "type": "BUG", "projectId": 1 } ]
+    Restore a soft-deleted ticket	POST /tickets/:ticketId/restore		200 OK	
+    Projects
+    API Description	Endpoint	Request Body	Response Status	Response Body
+    List soft-deleted projects	GET /projects/deleted		200 OK	[ { "id": 1, "name": "Sample Project", "description": "...", "ownerId": 1 } ]
+    Restore a soft-deleted project	POST /projects/:projectId/restore		200 OK	
+
+Also write unit and e2e tests for the whole step 3.2 - Ticket Dependencies & Soft Delete.
+choose the right existing file to implement.
+"
+
+
+
 # 🛠️ System Instructions & AI Skills Applied
 
 To ensure high-quality code generation and strict compliance with the assignment guidelines, the following system rules and architectural constraints were enforced throughout the interactions:

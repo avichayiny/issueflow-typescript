@@ -21,6 +21,7 @@ describe('TicketsService', () => {
     find: jest.fn(),
     findOne: jest.fn(),
     softDelete: jest.fn(),
+    restore: jest.fn(),
   };
 
   const mockProjectRepository = {
@@ -92,7 +93,7 @@ describe('TicketsService', () => {
     });
   });
 
-  describe('update constraints', () => {
+  describe('update constraints & dependencies', () => {
     it('should throw BadRequestException if the ticket is already DONE', async () => {
       const mockTicket = { id: 1, title: 'Old Ticket', status: TicketStatus.DONE } as Ticket;
       mockTicketRepository.findOne.mockResolvedValue(mockTicket);
@@ -102,12 +103,28 @@ describe('TicketsService', () => {
       );
     });
 
-    it('should throw BadRequestException on backward status transition (e.g., IN_REVIEW to IN_PROGRESS)', async () => {
+    it('should throw BadRequestException on backward status transition', async () => {
       const mockTicket = { id: 1, title: 'Old Ticket', status: TicketStatus.IN_REVIEW } as Ticket;
       mockTicketRepository.findOne.mockResolvedValue(mockTicket);
 
       await expect(service.update(1, { status: TicketStatus.IN_PROGRESS })).rejects.toThrow(
         BadRequestException,
+      );
+    });
+
+    it('should throw BadRequestException if moving to DONE with unresolved blockers', async () => {
+      const mockTicket = { id: 1, title: 'Blocked Ticket', status: TicketStatus.IN_PROGRESS } as Ticket;
+      const mockTicketWithDeps = {
+        id: 1,
+        blockedBy: [{ id: 2, title: 'Blocker Ticket', status: TicketStatus.TODO }]
+      };
+
+      mockTicketRepository.findOne
+        .mockResolvedValueOnce(mockTicket)
+        .mockResolvedValueOnce(mockTicketWithDeps);
+
+      await expect(service.update(1, { status: TicketStatus.DONE })).rejects.toThrow(
+        new BadRequestException('Cannot transition ticket to DONE: 1 blocking ticket(s) are not yet resolved'),
       );
     });
 
@@ -120,6 +137,51 @@ describe('TicketsService', () => {
 
       const result = await service.update(1, { status: TicketStatus.IN_PROGRESS });
       expect(result.status).toEqual(TicketStatus.IN_PROGRESS);
+    });
+  });
+
+  describe('3.2 Dependencies Logic', () => {
+    it('should throw BadRequestException when link tickets from different projects', async () => {
+      const t1 = { id: 1, projectId: 10, blockedBy: [] };
+      const t2 = { id: 2, projectId: 20 };
+
+      mockTicketRepository.findOne
+        .mockResolvedValueOnce(t1)
+        .mockResolvedValueOnce(t2);
+
+      await expect(service.addDependency(1, 2)).rejects.toThrow(
+        new BadRequestException('Both tickets must belong to the same project'),
+      );
+    });
+
+    it('should throw BadRequestException when blocking itself', async () => {
+      const t1 = { id: 1, projectId: 10, blockedBy: [] };
+
+      mockTicketRepository.findOne
+        .mockResolvedValueOnce(t1)
+        .mockResolvedValueOnce(t1);
+
+      await expect(service.addDependency(1, 1)).rejects.toThrow(
+        new BadRequestException('A ticket cannot be blocked by itself'),
+      );
+    });
+  });
+
+  describe('3.5 Soft Delete Logic', () => {
+    it('should soft delete a ticket successfully', async () => {
+      const mockTicket = { id: 1, title: 'To Delete' } as Ticket;
+      mockTicketRepository.findOne.mockResolvedValue(mockTicket);
+      mockTicketRepository.softDelete.mockResolvedValue({ affected: 1 });
+
+      await service.remove(1);
+      expect(mockTicketRepository.softDelete).toHaveBeenCalledWith(1);
+    });
+
+    it('should throw BadRequestException if restoring an active ticket', async () => {
+      const mockTicket = { id: 1, deletedAt: null } as Ticket;
+      mockTicketRepository.findOne.mockResolvedValue(mockTicket);
+
+      await expect(service.restore(1)).rejects.toThrow(BadRequestException);
     });
   });
 });

@@ -13,8 +13,10 @@ import { TicketType, TicketStatus } from '../src/tickets/entities/ticket-enums';
 describe('TicketsController (E2E)', () => {
   let app: INestApplication;
   let token: string;
+  let devToken: string;
   let projectId: number;
   let ticketId: number;
+  let blockerTicketId: number;
 
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
@@ -26,23 +28,32 @@ describe('TicketsController (E2E)', () => {
     await app.init();
 
     const jwtService = app.get(JwtService);
-    token = jwtService.sign({ id: 1, username: 'adminUser', role: 'ADMIN' });
-
     const userRepo = moduleFixture.get<Repository<User>>(getRepositoryToken(User));
     const projectRepo = moduleFixture.get<Repository<Project>>(getRepositoryToken(Project));
     const ticketRepo = moduleFixture.get<Repository<Ticket>>(getRepositoryToken(Ticket));
 
-    let testUser: any = await userRepo.findOne({ where: { username: 'ticket_owner' } });
-    if (!testUser) {
-      testUser = await userRepo.save({ 
-        username: 'ticket_owner', 
-        password: 'password',
-        email: 'ticket@example.com',
-        fullName: 'Ticket Owner'
-      } as any);
-    }
+    const uniqueStr = Date.now();
 
-    const testProject = await projectRepo.save(projectRepo.create({ name: 'Ticket Testing Proj', ownerId: testUser.id }));
+    const adminUser = await userRepo.save({
+      username: `admin_tick_${uniqueStr}`,
+      password: 'password',
+      email: `admin_tick_${uniqueStr}@example.com`,
+      fullName: 'Admin User',
+      role: 'ADMIN'
+    } as any);
+
+    const devUser = await userRepo.save({
+      username: `dev_tick_${uniqueStr}`,
+      password: 'password',
+      email: `dev_tick_${uniqueStr}@example.com`,
+      fullName: 'Dev User',
+      role: 'DEVELOPER'
+    } as any);
+
+    token = jwtService.sign({ sub: adminUser.id, username: adminUser.username, role: 'ADMIN' });
+    devToken = jwtService.sign({ sub: devUser.id, username: devUser.username, role: 'DEVELOPER' });
+
+    const testProject = await projectRepo.save(projectRepo.create({ name: `Ticket Proj ${uniqueStr}`, ownerId: devUser.id }));
     projectId = testProject.id;
 
     const testTicket = await ticketRepo.save(ticketRepo.create({
@@ -52,6 +63,14 @@ describe('TicketsController (E2E)', () => {
       projectId: projectId
     }));
     ticketId = testTicket.id;
+
+    const blockerTicket = await ticketRepo.save(ticketRepo.create({
+      title: 'Blocker Ticket',
+      type: TicketType.FEATURE,
+      status: TicketStatus.TODO,
+      projectId: projectId
+    }));
+    blockerTicketId = blockerTicket.id;
   });
 
   afterAll(async () => {
@@ -81,6 +100,41 @@ describe('TicketsController (E2E)', () => {
     });
   });
 
+  describe('/tickets/:ticketId/dependencies', () => {
+    it('should add a ticket dependency', async () => {
+      return request(app.getHttpServer())
+        .post(`/tickets/${ticketId}/dependencies`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ blockedBy: blockerTicketId })
+        .expect(200);
+    });
+
+    it('should list ticket dependencies', async () => {
+      const res = await request(app.getHttpServer())
+        .get(`/tickets/${ticketId}/dependencies`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+
+      expect(Array.isArray(res.body)).toBe(true);
+      expect(res.body[0]).toHaveProperty('id', blockerTicketId);
+    });
+
+    it('should reject transitioning to DONE when blocker is unresolved', async () => {
+      return request(app.getHttpServer())
+        .patch(`/tickets/${ticketId}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ status: TicketStatus.DONE })
+        .expect(400);
+    });
+
+    it('should remove a ticket dependency', async () => {
+      return request(app.getHttpServer())
+        .delete(`/tickets/${ticketId}/dependencies/${blockerTicketId}`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+    });
+  });
+
   describe('/tickets/:ticketId (PATCH)', () => {
     it('should update a ticket and return 200 OK', async () => {
       return request(app.getHttpServer())
@@ -94,10 +148,34 @@ describe('TicketsController (E2E)', () => {
     });
   });
 
-  describe('/tickets/:ticketId (DELETE)', () => {
+  describe('/tickets/:ticketId (DELETE) & Soft Delete / Restore', () => {
     it('should soft-delete a ticket and return 200 OK', async () => {
       return request(app.getHttpServer())
         .delete(`/tickets/${ticketId}`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+    });
+
+    it('should reject non-admin from accessing soft-deleted tickets', async () => {
+      return request(app.getHttpServer())
+        .get(`/tickets/deleted?projectId=${projectId}`)
+        .set('Authorization', `Bearer ${devToken}`)
+        .expect(403);
+    });
+
+    it('should allow admin to list soft-deleted tickets', async () => {
+      const res = await request(app.getHttpServer())
+        .get(`/tickets/deleted?projectId=${projectId}`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+
+      expect(Array.isArray(res.body)).toBe(true);
+      expect(res.body.some((t: any) => t.id === ticketId)).toBe(true);
+    });
+
+    it('should allow admin to restore a soft-deleted ticket', async () => {
+      return request(app.getHttpServer())
+        .post(`/tickets/${ticketId}/restore`)
         .set('Authorization', `Bearer ${token}`)
         .expect(200);
     });

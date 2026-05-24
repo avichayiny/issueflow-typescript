@@ -51,6 +51,29 @@ export class TicketsController {
     await this.ticketsService.update(ticketId, updateTicketDto);
   }
 
+  @Post(':ticketId/dependencies')
+  @HttpCode(200)
+  async addDependency(
+    @Param('ticketId', ParseIntPipe) ticketId: number,
+    @Body() body: { blockedBy: number },
+  ) {
+    await this.ticketsService.addDependency(ticketId, body.blockedBy);
+  }
+
+  @Get(':ticketId/dependencies')
+  getDependencies(@Param('ticketId', ParseIntPipe) ticketId: number) {
+    return this.ticketsService.getDependencies(ticketId);
+  }
+
+  @Delete(':ticketId/dependencies/:blockerId')
+  @HttpCode(200)
+  async removeDependency(
+    @Param('ticketId', ParseIntPipe) ticketId: number,
+    @Param('blockerId', ParseIntPipe) blockerId: number,
+  ) {
+    await this.ticketsService.removeDependency(ticketId, blockerId);
+  }
+
   @Delete(':ticketId')
   @HttpCode(200)
   async remove(@Param('ticketId', ParseIntPipe) ticketId: number) {
