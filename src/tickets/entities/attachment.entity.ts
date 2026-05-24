@@ -15,6 +15,9 @@ export class Attachment {
   @Column({ name: 'ticket_id' })
   ticketId: number;
 
+  @Column({ name: 'path', nullable: true })
+  path: string;
+
   @ManyToOne(() => Ticket, (ticket) => ticket.id, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'ticket_id' })
   ticket: Ticket;

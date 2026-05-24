@@ -5,6 +5,10 @@ import { UpdateTicketDto } from './dto/update-ticket.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { UseInterceptors, UploadedFile } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { diskStorage } from 'multer';
+import { extname } from 'path';
+import * as fs from 'fs';
+
 
 @Controller('tickets')
 @UseGuards(JwtAuthGuard)
@@ -13,8 +17,8 @@ export class TicketsController {
 
   @Post()
   @HttpCode(200)
-  create(@Body() createTicketDto: CreateTicketDto) {
-    return this.ticketsService.create(createTicketDto);
+  create(@Body() createTicketDto: CreateTicketDto, @Req() req: any) {
+    return this.ticketsService.create(createTicketDto, req.user.id);
   }
 
   @Get()
@@ -76,8 +80,9 @@ export class TicketsController {
   async update(
     @Param('ticketId', ParseIntPipe) ticketId: number,
     @Body() updateTicketDto: UpdateTicketDto,
+    @Req() req: any // <--- הוספנו
   ) {
-    return await this.ticketsService.update(ticketId, updateTicketDto);
+    return await this.ticketsService.update(ticketId, updateTicketDto, req.user.id);
   }
 
   @Post(':ticketId/dependencies')
@@ -105,8 +110,8 @@ export class TicketsController {
 
   @Delete(':ticketId')
   @HttpCode(200)
-  async remove(@Param('ticketId', ParseIntPipe) ticketId: number) {
-    await this.ticketsService.remove(ticketId);
+  async remove(@Param('ticketId', ParseIntPipe) ticketId: number, @Req() req: any) {
+    await this.ticketsService.remove(ticketId, req.user.id);
   }
 
   @Post(':ticketId/restore')
@@ -120,19 +125,28 @@ export class TicketsController {
 
   @Post(':ticketId/attachments')
   @HttpCode(200)
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file', {
+    storage: diskStorage({
+      destination: (req, file, cb) => {
+        const uploadPath = './uploads';
+        if (!fs.existsSync(uploadPath)) {
+          fs.mkdirSync(uploadPath); 
+        }
+        cb(null, uploadPath);
+      },
+      filename: (req, file, cb) => {
+        const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
+        cb(null, `${uniqueSuffix}${extname(file.originalname)}`);
+      }
+    })
+  }))
   async uploadAttachment(
     @Param('ticketId', ParseIntPipe) ticketId: number,
-    @UploadedFile() file: any,
+    @UploadedFile() file: Express.Multer.File,
   ) {
-    if (!file) {
-      throw new BadRequestException('File is required');
-    }
-
-    if (file.size > 10 * 1024 * 1024) {
-      throw new BadRequestException('File size exceeds 10MB');
-    }
-
+    if (!file) throw new BadRequestException('File is required');
+    if (file.size > 10 * 1024 * 1024) throw new BadRequestException('File size exceeds 10MB');
+    
     const allowedTypes = ['image/png', 'image/jpeg', 'application/pdf', 'text/plain'];
     if (!allowedTypes.includes(file.mimetype)) {
       throw new BadRequestException('Invalid file type');

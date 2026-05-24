@@ -59,8 +59,11 @@ describe('TicketsController', () => {
   describe('create', () => {
     it('should call service.create', async () => {
       const dto: CreateTicketDto = { title: 'Fix Auth', type: TicketType.BUG, projectId: 1 };
-      const result = await controller.create(dto);
-      expect(service.create).toHaveBeenCalledWith(dto);
+      const mockReq = { user: { id: 1 } }; 
+      
+      const result = await controller.create(dto, mockReq); 
+      
+      expect(service.create).toHaveBeenCalledWith(dto, 1); 
       expect(result).toEqual({ id: 100, title: 'Test Ticket' });
     });
   });
@@ -148,10 +151,13 @@ describe('TicketsController', () => {
         priority: TicketPriority.HIGH,
         isOverdue: false 
       };
+      const mockReq = { user: { id: 1 } }; 
+      
       jest.spyOn(service, 'update').mockResolvedValueOnce(mockResult as any);
       
-      const result = await controller.update(100, updateDto);
-      expect(service.update).toHaveBeenCalledWith(100, updateDto);
+      const result = await controller.update(100, updateDto, mockReq); 
+      
+      expect(service.update).toHaveBeenCalledWith(100, updateDto, 1); 
       expect(result.priority).toBe(TicketPriority.HIGH);
     });
 
@@ -163,9 +169,12 @@ describe('TicketsController', () => {
         priority: TicketPriority.MEDIUM,
         isOverdue: false 
       };
+      const mockReq = { user: { id: 1 } }; 
+      
       jest.spyOn(service, 'update').mockResolvedValueOnce(mockResult as any);
       
-      const result = await controller.update(100, updateDto);
+      const result = await controller.update(100, updateDto, mockReq); 
+      
       expect(result.isOverdue).toBe(false);
     });
   });

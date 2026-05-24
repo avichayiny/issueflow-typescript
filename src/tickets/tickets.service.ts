@@ -12,6 +12,9 @@ import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { AuditAction, AuditEntityType, AuditActor } from '../audit-logs/entities/audit-log.entity';
 import { UserRole } from '../users/entities/user.entity';
 import { Attachment } from './entities/attachment.entity';
+import * as fs from 'fs';
+import { promisify } from 'util';
+const unlinkAsync = promisify(fs.unlink);
 
 @Injectable()
 export class TicketsService {
@@ -150,7 +153,7 @@ export class TicketsService {
     return workloads[0].developer;
   }
 
-  async create(createTicketDto: CreateTicketDto): Promise<Ticket> {
+  async create(createTicketDto: CreateTicketDto, userId?: number): Promise<Ticket> {
     const project = await this.projectRepository.findOne({ where: { id: createTicketDto.projectId } });
     if (!project) {
       throw new NotFoundException(`Project with ID ${createTicketDto.projectId} not found`);
@@ -179,6 +182,17 @@ export class TicketsService {
     });
 
     const savedTicket = await this.ticketRepository.save(ticket);
+
+    // --- התוספת שלנו ---
+    if (userId) {
+      await this.auditLogsService.logAction(
+        AuditAction.CREATE, 
+        AuditEntityType.TICKET,
+        savedTicket.id,
+        userId,
+        AuditActor.USER,
+      );
+    }
 
     if (autoAssigned && assignee) {
       await this.auditLogsService.logAction(
@@ -212,7 +226,7 @@ export class TicketsService {
     return this.checkOverdue(ticket); 
   }
 
-  async update(id: number, updateTicketDto: UpdateTicketDto): Promise<Ticket> {
+  async update(id: number, updateTicketDto: UpdateTicketDto, userId?: number): Promise<Ticket> {
   const ticket = await this.findOne(id);
 
   if (ticket.status === TicketStatus.DONE) {
@@ -277,6 +291,15 @@ export class TicketsService {
   try {
     
     const savedTicket = await this.ticketRepository.save(ticket);
+    if (userId) {
+        await this.auditLogsService.logAction(
+          AuditAction.UPDATE, 
+          AuditEntityType.TICKET,
+          savedTicket.id,
+          userId,
+          AuditActor.USER,
+        );
+      }
     
     
     if (priorityChanged) {
@@ -289,46 +312,58 @@ export class TicketsService {
 }
 
 async uploadAttachment(ticketId: number, file: Express.Multer.File): Promise<any> {
-  // בדיקה שהטיקט בכלל קיים במערכת
-  const ticket = await this.ticketRepository.findOne({ where: { id: ticketId } });
-  if (!ticket) {
-    throw new NotFoundException(`Ticket with ID ${ticketId} not found`);
+    const ticket = await this.ticketRepository.findOne({ where: { id: ticketId } });
+    if (!ticket) {
+      throw new NotFoundException(`Ticket with ID ${ticketId} not found`);
+    }
+
+    const attachment = this.attachmentRepository.create({
+      filename: file.originalname,
+      contentType: file.mimetype,
+      ticketId: ticketId,
+      path: file.path, 
+    });
+
+    const saved = await this.attachmentRepository.save(attachment);
+
+    return {
+      id: saved.id,
+      ticketId: saved.ticketId,
+      filename: saved.filename,
+      contentType: saved.contentType,
+    };
   }
 
+  async deleteAttachment(ticketId: number, attachmentId: number): Promise<void> {
+    const attachment = await this.attachmentRepository.findOne({
+      where: { id: attachmentId, ticketId: ticketId },
+    });
 
-  const attachment = this.attachmentRepository.create({
-    filename: file.originalname,
-    contentType: file.mimetype,
-    ticketId: ticketId,
-  });
+    if (!attachment) {
+      throw new NotFoundException(`Attachment with ID ${attachmentId} not found for this ticket`);
+    }
 
-  const saved = await this.attachmentRepository.save(attachment);
+    if (attachment.path && fs.existsSync(attachment.path)) {
+      await unlinkAsync(attachment.path).catch(err => 
+        this.logger.error(`Failed to delete file physicaly: ${err.message}`)
+      );
+    }
 
-
-  return {
-    id: saved.id,
-    ticketId: saved.ticketId,
-    filename: saved.filename,
-    contentType: saved.contentType,
-  };
-}
-
-async deleteAttachment(ticketId: number, attachmentId: number): Promise<void> {
- 
-  const attachment = await this.attachmentRepository.findOne({
-    where: { id: attachmentId, ticketId: ticketId },
-  });
-
-  if (!attachment) {
-    throw new NotFoundException(`Attachment with ID ${attachmentId} not found for this ticket`);
+    await this.attachmentRepository.remove(attachment);
   }
 
-  await this.attachmentRepository.remove(attachment);
-}
-
-  async remove(id: number): Promise<void> {
+  async remove(id: number, userId?: number): Promise<void> {
     const ticket = await this.findOne(id);
     await this.ticketRepository.softDelete(ticket.id);
+    if (userId) {
+      await this.auditLogsService.logAction(
+        AuditAction.DELETE, 
+        AuditEntityType.TICKET,
+        ticket.id,
+        userId,
+        AuditActor.USER,
+      );
+    }
   }
 
   async findDeleted(projectId: number): Promise<Ticket[]> {
@@ -442,28 +477,42 @@ async deleteAttachment(ticketId: number, attachmentId: number): Promise<void> {
   }
 
  
-  private parseCsvLine(line: string): string[] {
-    const result = [];
-    let current = '';
+  private parseCSVRobust(text: string): string[][] {
+    const result: string[][] = [];
+    let row: string[] = [];
+    let cur = '';
     let inQuotes = false;
-
-    for (let i = 0; i < line.length; i++) {
-      const char = line[i];
-      if (char === '"') {
-        if (inQuotes && line[i + 1] === '"') {
-          current += '"';
-          i++;
+    
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (c === '"') {
+        if (inQuotes && text[i + 1] === '"') {
+          cur += '"';
+          i++; // Escape double quotes
         } else {
           inQuotes = !inQuotes;
         }
-      } else if (char === ',' && !inQuotes) {
-        result.push(current.trim());
-        current = '';
+      } else if (c === ',' && !inQuotes) {
+        row.push(cur.trim());
+        cur = '';
+      } else if ((c === '\n' || c === '\r') && !inQuotes) {
+        if (c === '\r' && text[i + 1] === '\n') {
+          i++; // Handle \r\n
+        }
+        if (cur !== '' || row.length > 0) {
+          row.push(cur.trim());
+          result.push(row);
+          row = [];
+          cur = '';
+        }
       } else {
-        current += char;
+        cur += c;
       }
     }
-    result.push(current.trim());
+    if (cur !== '' || row.length > 0) {
+      row.push(cur.trim());
+      result.push(row);
+    }
     return result;
   }
 
@@ -488,12 +537,12 @@ async deleteAttachment(ticketId: number, attachmentId: number): Promise<void> {
   }
 
   async importTicketsFromCsv(projectId: number, csvContent: string): Promise<{ created: number; failed: number; errors: string[] }> {
-    const lines = csvContent.split(/\r?\n/).filter(line => line.trim() !== '');
+    const lines = this.parseCSVRobust(csvContent);
     if (lines.length <= 1) {
       return { created: 0, failed: 0, errors: ['CSV file is empty or missing headers'] };
     }
 
-    const headers = lines[0].split(',').map(h => h.trim().toLowerCase());
+    const headers = lines[0].map(h => h.trim().toLowerCase());
     const titleIdx = headers.indexOf('title');
     const descIdx = headers.indexOf('description');
     const statusIdx = headers.indexOf('status');
@@ -511,7 +560,11 @@ async deleteAttachment(ticketId: number, attachmentId: number): Promise<void> {
 
     for (let i = 1; i < lines.length; i++) {
       try {
-        const values = this.parseCsvLine(lines[i]);
+        const values = lines[i];
+        
+        // דילוג על שורות ריקות לחלוטין
+        if (values.length === 1 && values[0] === '') continue;
+
         if (values.length < headers.length) {
           failed++;
           errors.push(`Row ${i + 1}: Missing columns/values`);
