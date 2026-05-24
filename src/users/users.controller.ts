@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Param, Delete, UseGuards, Query, ParseIntPipe, Inject, forwardRef } from '@nestjs/common';
+import { Controller, Get, Post, Body, Param, Delete, UseGuards, Query, ParseIntPipe, Inject, forwardRef, HttpCode } from '@nestjs/common';
 import { UsersService } from './users.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
@@ -16,6 +16,7 @@ export class UsersController {
   ) {}
 
   @Public()
+  @HttpCode(200)
   @Post()
   create(@Body() createUserDto: CreateUserDto): Promise<User> {
     return this.usersService.create(createUserDto);
@@ -43,6 +44,7 @@ export class UsersController {
     return this.usersService.findOne(+userId);
   }
 
+  @HttpCode(200)
   @Post('update/:userId')
   update(
     @Param('userId') userId: string,

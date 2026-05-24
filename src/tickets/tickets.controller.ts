@@ -3,6 +3,8 @@ import { TicketsService } from './tickets.service';
 import { CreateTicketDto } from './dto/create-ticket.dto';
 import { UpdateTicketDto } from './dto/update-ticket.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { UseInterceptors, UploadedFile } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 
 @Controller('tickets')
 @UseGuards(JwtAuthGuard)
@@ -36,6 +38,33 @@ export class TicketsController {
     const projectId = parseInt(projectIdStr, 10);
     return this.ticketsService.findDeleted(projectId);
   }
+
+  // --- 3.4 Ticket Export & Import Routes ---
+  @Get('export')
+  async exportTickets(
+    @Query('projectId', ParseIntPipe) projectId: number,
+    @Req() req: any,
+  ) {
+    const csvContent = await this.ticketsService.exportTicketsToCsv(projectId);
+    req.res.setHeader('Content-Type', 'text/csv');
+    req.res.setHeader('Content-Disposition', `attachment; filename=tickets-project-${projectId}.csv`);
+    return csvContent;
+  }
+
+  @Post('import')
+  @HttpCode(200)
+  @UseInterceptors(FileInterceptor('file'))
+  async importTickets(
+    @Body('projectId', ParseIntPipe) projectId: number,
+    @UploadedFile() file: any,
+  ) {
+    if (!file) {
+      throw new BadRequestException('CSV file is required');
+    }
+    const csvContent = file.buffer.toString('utf-8');
+    return this.ticketsService.importTicketsFromCsv(projectId, csvContent);
+  }
+  // ----------------------------------------
 
   @Get(':ticketId')
   findOne(@Param('ticketId', ParseIntPipe) ticketId: number) {
@@ -87,5 +116,37 @@ export class TicketsController {
       throw new ForbiddenException('Only administrators can restore tickets');
     }
     await this.ticketsService.restore(ticketId);
+  }
+
+  @Post(':ticketId/attachments')
+  @HttpCode(200)
+  @UseInterceptors(FileInterceptor('file'))
+  async uploadAttachment(
+    @Param('ticketId', ParseIntPipe) ticketId: number,
+    @UploadedFile() file: any,
+  ) {
+    if (!file) {
+      throw new BadRequestException('File is required');
+    }
+
+    if (file.size > 10 * 1024 * 1024) {
+      throw new BadRequestException('File size exceeds 10MB');
+    }
+
+    const allowedTypes = ['image/png', 'image/jpeg', 'application/pdf', 'text/plain'];
+    if (!allowedTypes.includes(file.mimetype)) {
+      throw new BadRequestException('Invalid file type');
+    }
+
+    return this.ticketsService.uploadAttachment(ticketId, file);
+  }
+
+  @Delete(':ticketId/attachments/:attachmentId')
+  @HttpCode(200)
+  async removeAttachment(
+    @Param('ticketId', ParseIntPipe) ticketId: number,
+    @Param('attachmentId', ParseIntPipe) attachmentId: number,
+  ) {
+    return this.ticketsService.deleteAttachment(ticketId, attachmentId);
   }
 }

@@ -8,6 +8,8 @@ import { Project } from '../src/projects/entities/project.entity';
 import { User } from '../src/users/entities/user.entity';
 import { Ticket } from '../src/tickets/entities/ticket.entity';
 import { Repository } from 'typeorm';
+import * as fs from 'fs';
+import * as path from 'path';
 import { TicketType, TicketStatus, TicketPriority } from '../src/tickets/entities/ticket-enums';
 
 describe('TicketsController (E2E)', () => {
@@ -158,6 +160,120 @@ describe('TicketsController (E2E)', () => {
           status: TicketStatus.IN_PROGRESS,
         })
         .expect(200);
+    });
+  });
+
+  describe('3.3 Attachment Endpoints', () => {
+    const validFilePath = path.join(__dirname, 'test_log.txt');
+    const invalidFilePath = path.join(__dirname, 'virus.exe');
+
+    beforeAll(() => {
+      fs.writeFileSync(validFilePath, 'this is a valid text file log');
+      fs.writeFileSync(invalidFilePath, 'malicious code');
+    });
+
+    afterAll(() => {
+      if (fs.existsSync(validFilePath)) fs.unlinkSync(validFilePath);
+      if (fs.existsSync(invalidFilePath)) fs.unlinkSync(invalidFilePath);
+    });
+
+    it('should successfully upload an allowed file type within size limit', async () => {
+      const response = await request(app.getHttpServer())
+        .post(`/tickets/${ticketId}/attachments`)
+        .set('Authorization', `Bearer ${token}`)
+        .attach('file', validFilePath, { filename: 'test_log.txt', contentType: 'text/plain' }) 
+        .expect(200);
+
+      expect(response.body).toHaveProperty('id');
+      expect(response.body.filename).toBe('test_log.txt');
+      expect(response.body.contentType).toBe('text/plain');
+    });
+
+    it('should reject file upload if the file type is forbidden', async () => {
+      await request(app.getHttpServer())
+        .post(`/tickets/${ticketId}/attachments`)
+        .set('Authorization', `Bearer ${token}`)
+        .attach('file', invalidFilePath, { filename: 'virus.exe', contentType: 'application/x-msdownload' })
+        .expect(400);
+    });
+
+    it('should reject file upload if the ticket does not exist', async () => {
+      await request(app.getHttpServer())
+        .post('/tickets/99999/attachments')
+        .set('Authorization', `Bearer ${token}`)
+        .attach('file', validFilePath, { filename: 'test_log.txt', contentType: 'text/plain' }) 
+        .expect(404);
+    });
+
+    it('should successfully delete an attachment and return 200 OK', async () => {
+      const uploadResponse = await request(app.getHttpServer())
+        .post(`/tickets/${ticketId}/attachments`)
+        .set('Authorization', `Bearer ${token}`)
+        .attach('file', validFilePath, { filename: 'test_log.txt', contentType: 'text/plain' })
+        .expect(200);
+
+      const createdAttachmentId = uploadResponse.body.id;
+
+      await request(app.getHttpServer())
+        .delete(`/tickets/${ticketId}/attachments/${createdAttachmentId}`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+    });
+  });
+
+  describe('3.4 CSV Export & Import Endpoints (E2E)', () => {
+    it('should export tickets as a CSV file with correct headers', async () => {
+      const response = await request(app.getHttpServer())
+        .get(`/tickets/export?projectId=${projectId}`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+
+      expect(response.headers['content-type']).toContain('text/csv');
+      expect(response.headers['content-disposition']).toContain('attachment');
+      
+      expect(response.text).toContain('id,title,description,status,priority,type,assigneeId');
+      
+     
+      expect(response.text).toContain('Updated Title via E2E'); 
+    });
+
+    it('should bulk import tickets from a valid CSV file and skip invalid ones', async () => {
+      const csvData = 
+        'title,description,status,priority,type\n' +
+        'CSV E2E Ticket 1,Description 1,TODO,HIGH,BUG\n' +
+        ',Invalid Row with no title,TODO,LOW,BUG\n' +
+        'CSV E2E Ticket 2,Description 2,IN_PROGRESS,MEDIUM,FEATURE';
+
+      const csvBuffer = Buffer.from(csvData, 'utf-8');
+
+      const response = await request(app.getHttpServer())
+        .post('/tickets/import')
+        .set('Authorization', `Bearer ${token}`)
+        .field('projectId', projectId)
+        .attach('file', csvBuffer, { filename: 'tickets_import.csv', contentType: 'text/csv' })
+        .expect(200);
+
+      expect(response.body).toHaveProperty('created', 2);
+      expect(response.body).toHaveProperty('failed', 1);
+      expect(response.body).toHaveProperty('errors');
+      expect(Array.isArray(response.body.errors)).toBe(true);
+      expect(response.body.errors[0]).toContain('Row 3: Title is required');
+
+      const getResponse = await request(app.getHttpServer())
+        .get(`/tickets?projectId=${projectId}`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+
+      expect(getResponse.body.some((t: any) => t.title === 'CSV E2E Ticket 1')).toBe(true);
+      expect(getResponse.body.some((t: any) => t.title === 'CSV E2E Ticket 2')).toBe(true);
+    });
+
+    it('should reject import if no file is uploaded', async () => {
+      await request(app.getHttpServer())
+        .post('/tickets/import')
+        .set('Authorization', `Bearer ${token}`)
+        .field('projectId', projectId)
+        .expect(400);
     });
   });
 

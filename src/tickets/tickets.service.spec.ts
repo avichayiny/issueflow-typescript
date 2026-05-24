@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { TicketsService } from './tickets.service';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Ticket } from './entities/ticket.entity';
+import { Attachment } from './entities/attachment.entity';
 import { Project } from '../projects/entities/project.entity';
 import { User } from '../users/entities/user.entity';
 import { AuditLogsService } from '../audit-logs/audit-logs.service'; 
@@ -12,6 +13,7 @@ import { TicketStatus, TicketPriority, TicketType } from './entities/ticket-enum
 describe('TicketsService', () => {
   let service: TicketsService;
   let ticketRepository: Repository<Ticket>;
+  let attachmentRepository: Repository<Attachment>;
   let projectRepository: Repository<Project>;
   let userRepository: Repository<User>;
 
@@ -23,6 +25,13 @@ describe('TicketsService', () => {
     softDelete: jest.fn(),
     restore: jest.fn(),
     count: jest.fn(),
+  };
+
+  const mockAttachmentRepository = {
+    create: jest.fn(),
+    save: jest.fn(),
+    findOne: jest.fn(),
+    remove: jest.fn(),
   };
 
   const mockProjectRepository = {
@@ -44,6 +53,10 @@ describe('TicketsService', () => {
           useValue: mockTicketRepository,
         },
         {
+          provide: getRepositoryToken(Attachment),
+          useValue: mockAttachmentRepository,
+        },
+        {
           provide: getRepositoryToken(Project),
           useValue: mockProjectRepository,
         },
@@ -60,6 +73,7 @@ describe('TicketsService', () => {
 
     service = module.get<TicketsService>(TicketsService);
     ticketRepository = module.get<Repository<Ticket>>(getRepositoryToken(Ticket));
+    attachmentRepository = module.get<Repository<Attachment>>(getRepositoryToken(Attachment));
     projectRepository = module.get<Repository<Project>>(getRepositoryToken(Project));
     userRepository = module.get<Repository<User>>(getRepositoryToken(User));
   });
@@ -141,6 +155,43 @@ describe('TicketsService', () => {
     });
   });
 
+  describe('3.3 Attachments Logic', () => {
+    it('should successfully save attachment metadata if ticket exists', async () => {
+      const mockTicket = { id: 100, title: 'Test Ticket' } as Ticket;
+      const mockFile = { originalname: 'screenshot.png', mimetype: 'image/png' } as Express.Multer.File;
+      const mockSavedAttachment = { id: 1, filename: 'screenshot.png', contentType: 'image/png', ticketId: 100 };
+
+      mockTicketRepository.findOne.mockResolvedValue(mockTicket);
+      mockAttachmentRepository.create.mockReturnValue(mockSavedAttachment);
+      mockAttachmentRepository.save.mockResolvedValue(mockSavedAttachment);
+
+      const result = await service.uploadAttachment(100, mockFile);
+      expect(result).toEqual({ id: 1, ticketId: 100, filename: 'screenshot.png', contentType: 'image/png' });
+    });
+
+    it('should throw NotFoundException on upload if ticket does not exist', async () => {
+      mockTicketRepository.findOne.mockResolvedValue(null);
+      const mockFile = { originalname: 'test.png', mimetype: 'image/png' } as Express.Multer.File;
+
+      await expect(service.uploadAttachment(999, mockFile)).rejects.toThrow(NotFoundException);
+    });
+
+    it('should successfully remove attachment metadata', async () => {
+      const mockAttachment = { id: 1, ticketId: 100 } as Attachment;
+      mockAttachmentRepository.findOne.mockResolvedValue(mockAttachment);
+      mockAttachmentRepository.remove.mockResolvedValue(undefined);
+
+      await service.deleteAttachment(100, 1);
+      expect(mockAttachmentRepository.remove).toHaveBeenCalledWith(mockAttachment);
+    });
+
+    it('should throw NotFoundException on delete if attachment not found for this ticket', async () => {
+      mockAttachmentRepository.findOne.mockResolvedValue(null);
+
+      await expect(service.deleteAttachment(100, 1)).rejects.toThrow(NotFoundException);
+    });
+  });
+
   describe('3.2 Dependencies Logic', () => {
     it('should throw BadRequestException when link tickets from different projects', async () => {
       const t1 = { id: 1, projectId: 10, blockedBy: [] };
@@ -196,7 +247,6 @@ describe('TicketsService', () => {
           isOverdue: false,
         } as Ticket;
 
-        // Access private method via reflection for testing
         const result = (service as any).processEscalation(ticket);
         expect(result).toBe(false);
         expect(ticket.priority).toBe(TicketPriority.LOW);
@@ -280,7 +330,7 @@ describe('TicketsService', () => {
         } as Ticket;
 
         const result = (service as any).processEscalation(ticket);
-        expect(result).toBe(false); // No change
+        expect(result).toBe(false); 
         expect(ticket.priority).toBe(TicketPriority.CRITICAL);
         expect(ticket.isOverdue).toBe(true);
       });
@@ -338,7 +388,7 @@ describe('TicketsService', () => {
         const updatedTicket = {
           ...mockTicket,
           priority: TicketPriority.HIGH,
-          isOverdue: false, // Reset
+          isOverdue: false,
         } as Ticket;
 
         mockTicketRepository.findOne.mockResolvedValue(mockTicket);
@@ -346,6 +396,53 @@ describe('TicketsService', () => {
 
         const result = await service.update(1, { priority: TicketPriority.HIGH });
         expect(result.isOverdue).toBe(false);
+      });
+    });
+  });
+
+  describe('3.4 CSV Export & Import (Unit Tests)', () => {
+    describe('exportTicketsToCsv', () => {
+      it('should return a clean CSV string with correct headers and escape commas', async () => {
+        const mockTickets = [
+          { id: 1, title: 'Bug 1', description: 'Simple desc', status: 'TODO', priority: 'HIGH', type: 'BUG', assigneeId: 2 },
+          { id: 2, title: 'Bug 2', description: 'Desc, with a comma', status: 'DONE', priority: 'LOW', type: 'FEATURE', assigneeId: null },
+        ];
+
+        mockTicketRepository.find.mockResolvedValue(mockTickets);
+
+        const result = await service.exportTicketsToCsv(123);
+        
+        expect(result).toContain('id,title,description,status,priority,type,assigneeId');
+        expect(result).toContain('1,Bug 1,Simple desc,TODO,HIGH,BUG,2');
+        expect(result).toContain('2,Bug 2,"Desc, with a comma",DONE,LOW,FEATURE,');
+      });
+    });
+
+    describe('importTicketsFromCsv', () => {
+      it('should successfully parse rows and return correct summary statistics', async () => {
+        const csvContent = 
+          'title,description,status,priority,type,assigneeId\n' +
+          'Valid Ticket,Some description,TODO,HIGH,BUG,2\n' +
+          ',Missing title row,TODO,LOW,BUG,\n' +
+          'Another Valid,"Description, with comma",IN_PROGRESS,MEDIUM,FEATURE,';
+
+        mockTicketRepository.create.mockImplementation((dto) => dto);
+        mockTicketRepository.save.mockResolvedValue({});
+
+        const result = await service.importTicketsFromCsv(123, csvContent);
+
+        expect(result.created).toBe(2);
+        expect(result.failed).toBe(1);
+        expect(result.errors.length).toBe(1);
+        expect(result.errors[0]).toContain('Row 3: Title is required');
+      });
+
+      it('should return error if essential headers are missing', async () => {
+        const invalidCsv = 'description,status\nSome desc,TODO';
+        const result = await service.importTicketsFromCsv(123, invalidCsv);
+        
+        expect(result.created).toBe(0);
+        expect(result.errors[0]).toContain('Required columns "title" or "type" are missing');
       });
     });
   });

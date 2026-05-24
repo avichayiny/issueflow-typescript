@@ -11,6 +11,7 @@ import { TicketStatus, TicketPriority } from './entities/ticket-enums';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { AuditAction, AuditEntityType, AuditActor } from '../audit-logs/entities/audit-log.entity';
 import { UserRole } from '../users/entities/user.entity';
+import { Attachment } from './entities/attachment.entity';
 
 @Injectable()
 export class TicketsService {
@@ -38,6 +39,8 @@ export class TicketsService {
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
     private readonly auditLogsService: AuditLogsService,
+    @InjectRepository(Attachment)
+    private readonly attachmentRepository: Repository<Attachment>,
   ) {}
 
   private checkOverdue(ticket: Ticket): Ticket {
@@ -285,6 +288,44 @@ export class TicketsService {
   }
 }
 
+async uploadAttachment(ticketId: number, file: Express.Multer.File): Promise<any> {
+  // בדיקה שהטיקט בכלל קיים במערכת
+  const ticket = await this.ticketRepository.findOne({ where: { id: ticketId } });
+  if (!ticket) {
+    throw new NotFoundException(`Ticket with ID ${ticketId} not found`);
+  }
+
+
+  const attachment = this.attachmentRepository.create({
+    filename: file.originalname,
+    contentType: file.mimetype,
+    ticketId: ticketId,
+  });
+
+  const saved = await this.attachmentRepository.save(attachment);
+
+
+  return {
+    id: saved.id,
+    ticketId: saved.ticketId,
+    filename: saved.filename,
+    contentType: saved.contentType,
+  };
+}
+
+async deleteAttachment(ticketId: number, attachmentId: number): Promise<void> {
+ 
+  const attachment = await this.attachmentRepository.findOne({
+    where: { id: attachmentId, ticketId: ticketId },
+  });
+
+  if (!attachment) {
+    throw new NotFoundException(`Attachment with ID ${attachmentId} not found for this ticket`);
+  }
+
+  await this.attachmentRepository.remove(attachment);
+}
+
   async remove(id: number): Promise<void> {
     const ticket = await this.findOne(id);
     await this.ticketRepository.softDelete(ticket.id);
@@ -388,5 +429,122 @@ export class TicketsService {
     }
 
     await this.ticketRepository.save(ticket);
+  }
+
+  private escapeCsvValue(val: any): string {
+    if (val === null || val === undefined) return '';
+    let str = String(val);
+    if (str.includes('"') || str.includes(',') || str.includes('\n') || str.includes('\r')) {
+      str = str.replace(/"/g, '""');
+      return `"${str}"`;
+    }
+    return str;
+  }
+
+ 
+  private parseCsvLine(line: string): string[] {
+    const result = [];
+    let current = '';
+    let inQuotes = false;
+
+    for (let i = 0; i < line.length; i++) {
+      const char = line[i];
+      if (char === '"') {
+        if (inQuotes && line[i + 1] === '"') {
+          current += '"';
+          i++;
+        } else {
+          inQuotes = !inQuotes;
+        }
+      } else if (char === ',' && !inQuotes) {
+        result.push(current.trim());
+        current = '';
+      } else {
+        current += char;
+      }
+    }
+    result.push(current.trim());
+    return result;
+  }
+
+  async exportTicketsToCsv(projectId: number): Promise<string> {
+    const tickets = await this.ticketRepository.find({
+      where: { projectId },
+      order: { id: 'ASC' },
+    });
+
+    const headers = ['id', 'title', 'description', 'status', 'priority', 'type', 'assigneeId'];
+    const rows = tickets.map(t => [
+      t.id,
+      this.escapeCsvValue(t.title),
+      this.escapeCsvValue(t.description),
+      t.status,
+      t.priority,
+      t.type,
+      t.assigneeId || ''
+    ].join(','));
+
+    return [headers.join(','), ...rows].join('\n');
+  }
+
+  async importTicketsFromCsv(projectId: number, csvContent: string): Promise<{ created: number; failed: number; errors: string[] }> {
+    const lines = csvContent.split(/\r?\n/).filter(line => line.trim() !== '');
+    if (lines.length <= 1) {
+      return { created: 0, failed: 0, errors: ['CSV file is empty or missing headers'] };
+    }
+
+    const headers = lines[0].split(',').map(h => h.trim().toLowerCase());
+    const titleIdx = headers.indexOf('title');
+    const descIdx = headers.indexOf('description');
+    const statusIdx = headers.indexOf('status');
+    const priorityIdx = headers.indexOf('priority');
+    const typeIdx = headers.indexOf('type');
+    const assigneeIdx = headers.indexOf('assigneeid');
+
+    if (titleIdx === -1 || typeIdx === -1) {
+      return { created: 0, failed: 0, errors: ['Required columns "title" or "type" are missing'] };
+    }
+
+    let created = 0;
+    let failed = 0;
+    const errors: string[] = [];
+
+    for (let i = 1; i < lines.length; i++) {
+      try {
+        const values = this.parseCsvLine(lines[i]);
+        if (values.length < headers.length) {
+          failed++;
+          errors.push(`Row ${i + 1}: Missing columns/values`);
+          continue;
+        }
+
+        const title = values[titleIdx];
+        const type = values[typeIdx];
+
+        if (!title) {
+          failed++;
+          errors.push(`Row ${i + 1}: Title is required`);
+          continue;
+        }
+
+        const ticketData = this.ticketRepository.create({
+          title,
+          type: type as any,
+          projectId,
+          description: descIdx !== -1 ? values[descIdx] : undefined,
+          status: statusIdx !== -1 ? (values[statusIdx] as any) : undefined,
+          priority: priorityIdx !== -1 ? (values[priorityIdx] as any) : undefined,
+          assigneeId: (assigneeIdx !== -1 && values[assigneeIdx]) ? parseInt(values[assigneeIdx], 10) : undefined,
+        });
+
+        await this.ticketRepository.save(ticketData);
+        created++;
+      } catch (err) {
+        failed++;
+        errors.push(`Row ${i + 1}: ${err.message || err}`);
+      }
+    }
+
+    return { created, failed, errors };
   }
 }

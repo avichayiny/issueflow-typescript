@@ -562,6 +562,48 @@ I already implemented the fields in ticket entity. Now we need to implement the 
 Please do it. Implement the escalation logic with Cron job, and the manual priority change by update.
 Also implement unit and e2e tests.
 "
+**Prompt Given to Copilot ,model - Claude 4.5:**
+"Let's continue with Phase 3.4 - Attachment Management & Ticket Export & Import.
+Let's start with Phase A - Attachment Management - 3.3 in instructions file.
+
+Follow the instructions:
+    Attachment Management 
+    Users can attach files to tickets (e.g. screenshots, logs, design assets).  
+    Constraints: 
+    • Maximum file size: 10 MB. Uploads exceeding this limit must be rejected. 
+    • Allowed file types: image/png, image/jpeg, application/pdf, text/plain. Reject all 
+    others. 
+
+Please implement the endpoins by the contract:
+    Attachments APIs
+    API Description	Endpoint	Request Body	Response Status	Response Body
+    Upload attachment	POST /tickets/:ticketId/attachments	multipart/form-data: file	200 OK	{ "id": 1, "ticketId": 1, "filename": "screenshot.png", "contentType": "image/png" }
+    Delete attachment	DELETE /tickets/:ticketId/attachments/:attachmentId		200 OK	
+
+Create or verify Attachment entity (if not exists) with fields: id, filename, contentType, ticketId, and a ManyToOne relation to Ticket.
+Implement the validation of fule type and size, and unit and e2e tests.
+"
+
+**Prompt Given to Copilot ,model - Claude 4.5:**
+"Let's continue with Part B - Ticket Export & Import - 3.4 in instructions file.
+Follow the instructions:
+    Ticket Export & Import 
+    Support bulk export and import of tickets for project migration, backups, or integrations with external 
+    tools. 
+    Features: 
+    • Export tickets: GET /tickets/export?projectId={id} returns a CSV file with all tickets 
+    for the project. Include fields: id, title, description, status, priority, type, 
+    assigneeId. 
+    • Import tickets: POST /tickets/import accepts a CSV file (multipart/form-data) and 
+    creates tickets in bulk. The request must specify the target projectId as a form field. Returns 
+    a summary: { "created": 42, "failed": 3, "errors": [...] }. 
+    Constraints: 
+    • The CSV format must handle commas and quotes inside field values correctly
+
+We have the endpoins by the contract in the controller file. please implement the logic for these instructions.
+Also write unit and e2e tests.
+"
+
 
 
 # 🛠️ System Instructions & AI Skills Applied

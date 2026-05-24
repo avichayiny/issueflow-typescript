@@ -7,10 +7,11 @@ import { Ticket } from './entities/ticket.entity';
 import { Project } from '../projects/entities/project.entity';
 import { User } from '../users/entities/user.entity';
 import { AuditLogsModule } from '../audit-logs/audit-logs.module';
+import { Attachment } from './entities/attachment.entity';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Ticket, Project, User]),
+    TypeOrmModule.forFeature([Ticket, Project, User, Attachment]),
     ScheduleModule.forRoot(),
     AuditLogsModule,
   ],

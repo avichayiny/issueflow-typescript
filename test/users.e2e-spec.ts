@@ -63,7 +63,7 @@ describe('Users Management E2E', () => {
           password: 'secretPassword',
           role: 'DEVELOPER',
         })
-        .expect(201)
+        .expect(200)
         .then(response => {
           expect(response.body).toHaveProperty('id');
           expect(response.body).toHaveProperty('username', `user_${uniqueId}`);
