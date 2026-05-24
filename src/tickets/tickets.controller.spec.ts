@@ -2,7 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { TicketsController } from './tickets.controller';
 import { TicketsService } from './tickets.service';
 import { CreateTicketDto } from './dto/create-ticket.dto';
-import { TicketType } from './entities/ticket-enums';
+import { TicketType, TicketPriority, TicketStatus } from './entities/ticket-enums';
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 
 describe('TicketsController', () => {
@@ -13,7 +13,12 @@ describe('TicketsController', () => {
     create: jest.fn().mockResolvedValue({ id: 100, title: 'Test Ticket' }),
     findAllByProject: jest.fn().mockResolvedValue([{ id: 100, title: 'Test Ticket' }]),
     findOne: jest.fn().mockResolvedValue({ id: 100, title: 'Test Ticket' }),
-    update: jest.fn().mockResolvedValue(undefined),
+    update: jest.fn().mockResolvedValue({ 
+      id: 100, 
+      title: 'Test Ticket', 
+      priority: TicketPriority.HIGH,
+      isOverdue: false 
+    }),
     remove: jest.fn().mockResolvedValue(undefined),
     addDependency: jest.fn().mockResolvedValue(undefined),
     getDependencies: jest.fn().mockResolvedValue([{ id: 42, title: 'Blocker' }]),
@@ -96,6 +101,37 @@ describe('TicketsController', () => {
     it('POST /restore should throw ForbiddenException if user is not an ADMIN', async () => {
       const mockReq = { user: { role: 'DEVELOPER' } };
       await expect(controller.restore(1, mockReq)).rejects.toThrow(ForbiddenException);
+    });
+  });
+
+  describe('3.7 Auto-Escalation', () => {
+    it('should call service.update when patching a ticket with new priority', async () => {
+      const updateDto = { priority: TicketPriority.HIGH };
+      const mockResult = { 
+        id: 100, 
+        title: 'Test Ticket', 
+        priority: TicketPriority.HIGH,
+        isOverdue: false 
+      };
+      jest.spyOn(service, 'update').mockResolvedValueOnce(mockResult as any);
+      
+      const result = await controller.update(100, updateDto);
+      expect(service.update).toHaveBeenCalledWith(100, updateDto);
+      expect(result.priority).toBe(TicketPriority.HIGH);
+    });
+
+    it('should return ticket with isOverdue reset to false after manual priority change', async () => {
+      const updateDto = { priority: TicketPriority.MEDIUM };
+      const mockResult = { 
+        id: 100, 
+        title: 'Test Ticket', 
+        priority: TicketPriority.MEDIUM,
+        isOverdue: false 
+      };
+      jest.spyOn(service, 'update').mockResolvedValueOnce(mockResult as any);
+      
+      const result = await controller.update(100, updateDto);
+      expect(result.isOverdue).toBe(false);
     });
   });
 });

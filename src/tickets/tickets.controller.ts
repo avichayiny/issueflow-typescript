@@ -48,7 +48,7 @@ export class TicketsController {
     @Param('ticketId', ParseIntPipe) ticketId: number,
     @Body() updateTicketDto: UpdateTicketDto,
   ) {
-    await this.ticketsService.update(ticketId, updateTicketDto);
+    return await this.ticketsService.update(ticketId, updateTicketDto);
   }
 
   @Post(':ticketId/dependencies')
@@ -57,7 +57,7 @@ export class TicketsController {
     @Param('ticketId', ParseIntPipe) ticketId: number,
     @Body() body: { blockedBy: number },
   ) {
-    await this.ticketsService.addDependency(ticketId, body.blockedBy);
+    return await this.ticketsService.addDependency(ticketId, body.blockedBy);
   }
 
   @Get(':ticketId/dependencies')
@@ -71,7 +71,7 @@ export class TicketsController {
     @Param('ticketId', ParseIntPipe) ticketId: number,
     @Param('blockerId', ParseIntPipe) blockerId: number,
   ) {
-    await this.ticketsService.removeDependency(ticketId, blockerId);
+    return await this.ticketsService.removeDependency(ticketId, blockerId);
   }
 
   @Delete(':ticketId')

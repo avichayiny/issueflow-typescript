@@ -445,7 +445,7 @@ Please implement the clean unit test code for:
 Please provide the code for these two spec files.
 "
 **Prompt Given to Copilot ,model - Claude 4.5:**
-"Let's continue with Section 3.2 - Ticket Dependencies & Soft Delete
+"Let's continue with Phase 3.2 - Ticket Dependencies & Soft Delete
 Let's start with Phase A - Ticket Dependencies.
 
 Follow the instructions:
@@ -501,6 +501,67 @@ Also write unit and e2e tests for the whole step 3.2 - Ticket Dependencies & Sof
 choose the right existing file to implement.
 "
 
+**Prompt Given to Copilot ,model - Claude 4.5:**
+"Let's continue with Phase 3.3 - @Mentions Mechanism & Auto-Scheduling Escalation.
+Let's start with Phase A - @Mentions Mechanism - 3.6 in instructions file.
+
+Follow these instructions:
+    3.6 @Mention Mechanism in Comments 
+    When a user includes @username inside a comment body, the mentioned user is notified and the 
+    association is persisted for later retrieval. 
+    Features: 
+    • GET /users/{userId}/mentions returns all comments where that user was mentioned, 
+    newest first. 
+    • Mention metadata is included in each comment response: mentionedUsers: [{ id, 
+    username, fullName }]. 
+    • On comment update the mention list is re-evaluated: newly added mentions are created, 
+    removed mentions are deleted. 
+    Constraints: 
+    • Mentions are case-insensitive when matching usernames.
+
+Let's implement by these steps:
+1. In `CommentsService:
+   - Update create and update to extract usernames from the comment content using a case-insensitive regex (e.g., /@(\w+)/g).
+   - Find matching users in the database and populate the mentionedUsers relation. On update, re-evaluate the list (add new ones, remove deleted ones).
+2. In UsersController:
+   follow the contract:
+   Mentions APIs
+    API Description	Endpoint	Query Params	Response Status	Response Body
+    Get mentions for a user	GET /users/:userId/mentions	Optional: page, pageSize	200 OK	{ "data": [ { "id": 1, "ticketId": 3, "authorId": 2, "content": "Hey @jdoe ...", "mentionedUsers": [{ "id": 1, "username": "jdoe", "fullName": "John Doe" }] } ], "total": 10, "page": 1 }
+   - Ensure the response structure matches the assignment contract exactly.
+3. Tests:
+   - Add unit tests for case-insensitive mention matching in comments, and add an E2E test in test/tickets.e2e-spec.ts to verify the new pagination route.
+
+Please implement the feature. tell me first what you gonna do.
+"
+
+**Prompt Given to Copilot ,model - Claude 4.5:**
+"Let's continue with Part B - Auto-Scheduling, section 3.7 in the instructions file.
+
+These the instructions:
+    3.7 Auto-Scheduling Escalation Level on Tickets 
+    Tickets are automatically escalated in priority when they remain unresolved past a configured due date.  
+    Features: 
+    • Ticket creation and update accept an optional dueDate field (ISO-8601 datetime). 
+    • For each overdue ticket whose priority is below CRITICAL, the priority is promoted one level: 
+    LOW → MEDIUM → HIGH → CRITICAL. 
+    • When a ticket reaches CRITICAL and is still overdue, its is_overdue flag is set to true; this 
+    flag is visible in all GET responses. 
+    Constraints: 
+    • Escalation is idempotent: a CRITICAL ticket is never escalated further regardless of how far 
+    past due it is. 
+    • Escalation only applies to tickets for which dueDate has been set. 
+    • A manual priority change by a user (via PATCH /tickets/{id}) resets the auto-escalation 
+    state for that ticket (is_overdue is cleared, and the next escalation cycle re-evaluates from the 
+    new priority). 
+    • Escalation does not transition a ticket's status field; only the priority and is_overdue flag are 
+    modified.
+
+I already implemented the fields in ticket entity. Now we need to implement the business logic.
+
+Please do it. Implement the escalation logic with Cron job, and the manual priority change by update.
+Also implement unit and e2e tests.
+"
 
 
 # 🛠️ System Instructions & AI Skills Applied
@@ -510,5 +571,4 @@ To ensure high-quality code generation and strict compliance with the assignment
 1. **Contract-First Enforcement:** The AI was explicitly instructed to prioritize the API contracts defined in `README.md` over generic NestJS patterns (e.g., matching custom route signatures like `POST /users/update/:userId`).
 2. **Strict Encapsulation:** Zero tolerance for sensitive data leakage. The AI was directed to verify that Entity definitions and interceptors/guards ensure the `password` field is never sent back over the network.
 3. **Framework Best Practices:** Leveraged NestJS dependency injection context for building isolated unit test metadata blocks, using `getRepositoryToken` to introduce clean unit double mocks instead of polluting the production database container.
-
 

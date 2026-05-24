@@ -22,6 +22,7 @@ describe('TicketsService', () => {
     findOne: jest.fn(),
     softDelete: jest.fn(),
     restore: jest.fn(),
+    count: jest.fn(),
   };
 
   const mockProjectRepository = {
@@ -182,6 +183,170 @@ describe('TicketsService', () => {
       mockTicketRepository.findOne.mockResolvedValue(mockTicket);
 
       await expect(service.restore(1)).rejects.toThrow(BadRequestException);
+    });
+  });
+
+  describe('3.7 Auto-Escalation Logic', () => {
+    describe('processEscalation helper', () => {
+      it('should not escalate if no dueDate is set', () => {
+        const ticket = {
+          id: 1,
+          priority: TicketPriority.LOW,
+          dueDate: null,
+          isOverdue: false,
+        } as Ticket;
+
+        // Access private method via reflection for testing
+        const result = (service as any).processEscalation(ticket);
+        expect(result).toBe(false);
+        expect(ticket.priority).toBe(TicketPriority.LOW);
+      });
+
+      it('should not escalate if ticket is not overdue', () => {
+        const futureDate = new Date();
+        futureDate.setDate(futureDate.getDate() + 1);
+
+        const ticket = {
+          id: 1,
+          priority: TicketPriority.LOW,
+          dueDate: futureDate,
+          isOverdue: false,
+        } as Ticket;
+
+        const result = (service as any).processEscalation(ticket);
+        expect(result).toBe(false);
+        expect(ticket.priority).toBe(TicketPriority.LOW);
+      });
+
+      it('should escalate LOW to MEDIUM when overdue', () => {
+        const pastDate = new Date();
+        pastDate.setDate(pastDate.getDate() - 1);
+
+        const ticket = {
+          id: 1,
+          priority: TicketPriority.LOW,
+          dueDate: pastDate,
+          isOverdue: false,
+        } as Ticket;
+
+        const result = (service as any).processEscalation(ticket);
+        expect(result).toBe(true);
+        expect(ticket.priority).toBe(TicketPriority.MEDIUM);
+        expect(ticket.isOverdue).toBe(false);
+      });
+
+      it('should escalate MEDIUM to HIGH when overdue', () => {
+        const pastDate = new Date();
+        pastDate.setDate(pastDate.getDate() - 1);
+
+        const ticket = {
+          id: 1,
+          priority: TicketPriority.MEDIUM,
+          dueDate: pastDate,
+          isOverdue: false,
+        } as Ticket;
+
+        const result = (service as any).processEscalation(ticket);
+        expect(result).toBe(true);
+        expect(ticket.priority).toBe(TicketPriority.HIGH);
+      });
+
+      it('should escalate HIGH to CRITICAL and set isOverdue when overdue', () => {
+        const pastDate = new Date();
+        pastDate.setDate(pastDate.getDate() - 1);
+
+        const ticket = {
+          id: 1,
+          priority: TicketPriority.HIGH,
+          dueDate: pastDate,
+          isOverdue: false,
+        } as Ticket;
+
+        const result = (service as any).processEscalation(ticket);
+        expect(result).toBe(true);
+        expect(ticket.priority).toBe(TicketPriority.CRITICAL);
+        expect(ticket.isOverdue).toBe(true);
+      });
+
+      it('should be idempotent for CRITICAL tickets (never escalate further)', () => {
+        const pastDate = new Date();
+        pastDate.setDate(pastDate.getDate() - 10);
+
+        const ticket = {
+          id: 1,
+          priority: TicketPriority.CRITICAL,
+          dueDate: pastDate,
+          isOverdue: false,
+        } as Ticket;
+
+        const result = (service as any).processEscalation(ticket);
+        expect(result).toBe(false); // No change
+        expect(ticket.priority).toBe(TicketPriority.CRITICAL);
+        expect(ticket.isOverdue).toBe(true);
+      });
+    });
+
+    describe('escalateOverdueTickets Cron Job', () => {
+      it('should find and escalate overdue tickets', async () => {
+        const pastDate = new Date();
+        pastDate.setDate(pastDate.getDate() - 1);
+
+        const overdueTickets = [
+          {
+            id: 1,
+            priority: TicketPriority.LOW,
+            dueDate: pastDate,
+            isOverdue: false,
+            status: TicketStatus.TODO,
+          },
+          {
+            id: 2,
+            priority: TicketPriority.MEDIUM,
+            dueDate: pastDate,
+            isOverdue: false,
+            status: TicketStatus.IN_PROGRESS,
+          },
+        ] as Ticket[];
+
+        mockTicketRepository.find.mockResolvedValue(overdueTickets);
+        mockTicketRepository.save.mockResolvedValue([]);
+
+        await service.escalateOverdueTickets();
+
+        expect(mockTicketRepository.find).toHaveBeenCalled();
+        expect(mockTicketRepository.save).toHaveBeenCalled();
+      });
+
+      it('should not save if no tickets need escalation', async () => {
+        mockTicketRepository.find.mockResolvedValue([]);
+        
+        await service.escalateOverdueTickets();
+
+        expect(mockTicketRepository.save).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('manual priority change resets escalation state', () => {
+      it('should reset isOverdue when priority is manually changed', async () => {
+        const mockTicket = {
+          id: 1,
+          priority: TicketPriority.CRITICAL,
+          isOverdue: true,
+          status: TicketStatus.IN_PROGRESS,
+        } as Ticket;
+
+        const updatedTicket = {
+          ...mockTicket,
+          priority: TicketPriority.HIGH,
+          isOverdue: false, // Reset
+        } as Ticket;
+
+        mockTicketRepository.findOne.mockResolvedValue(mockTicket);
+        mockTicketRepository.save.mockResolvedValue(updatedTicket);
+
+        const result = await service.update(1, { priority: TicketPriority.HIGH });
+        expect(result.isOverdue).toBe(false);
+      });
     });
   });
 });
