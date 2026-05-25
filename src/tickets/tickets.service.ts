@@ -16,6 +16,13 @@ import * as fs from 'fs';
 import { promisify } from 'util';
 const unlinkAsync = promisify(fs.unlink);
 
+/**
+ * TicketsService
+ * 
+ * Handles all ticket operations including creation, updates, status transitions, dependencies,
+ * auto-assignment, priority escalation, attachments, and CSV import/export functionality.
+ * Integrates with audit logging for all state-changing operations.
+ */
 @Injectable()
 export class TicketsService {
   private readonly logger = new Logger(TicketsService.name);
@@ -55,37 +62,50 @@ export class TicketsService {
     return ticket;
   }
 
+  /**
+   * Escalates a single ticket's priority if it's overdue.
+   * 
+   * Business Logic:
+   * - Escalates one priority level: LOW → MEDIUM → HIGH → CRITICAL
+   * - Only escalates if dueDate is set and past current time
+   * - CRITICAL tickets are idempotent (never escalate further)
+   * - Sets isOverdue flag only when reaching CRITICAL priority
+   * 
+   * @param ticket - The ticket to process for escalation
+   * @returns true if ticket priority changed, false otherwise
+   */
   private processEscalation(ticket: Ticket): boolean {
-    // If no dueDate set, no escalation applies
     if (!ticket.dueDate) {
       return false;
     }
 
-    // If not overdue, no escalation
     if (new Date() <= new Date(ticket.dueDate)) {
       return false;
     }
 
-    // Ticket is overdue - check if escalation is needed
     const currentIndex = this.priorityOrder.indexOf(ticket.priority);
 
-    // Idempotent: CRITICAL never escalates further
     if (ticket.priority === TicketPriority.CRITICAL) {
       ticket.isOverdue = true;
-      return false; // No change needed
+      return false;
     }
 
-    // Escalate to next priority level
     ticket.priority = this.priorityOrder[currentIndex + 1];
     ticket.isOverdue = ticket.priority === TicketPriority.CRITICAL;
 
-    return true; // Changes were made
+    return true;
   }
 
+  /**
+   * Scheduled task that runs every minute to escalate overdue tickets.
+   * 
+   * Queries all active (non-DONE) tickets with past dueDates across all priority levels,
+   * applies escalation logic, and batch-saves only modified tickets. Includes error
+   * handling to prevent cron job failures from affecting the application.
+   */
   @Cron(CronExpression.EVERY_MINUTE)
   async escalateOverdueTickets(): Promise<void> {
     try {
-      // Find all overdue tickets that are not CRITICAL
       const now = new Date();
       const overdueTickets = await this.ticketRepository.find({
         where: [
@@ -112,7 +132,6 @@ export class TicketsService {
         ],
       });
 
-      // Process escalation for each ticket
       const ticketsToUpdate = overdueTickets.filter(ticket => this.processEscalation(ticket));
 
       if (ticketsToUpdate.length > 0) {
@@ -124,6 +143,23 @@ export class TicketsService {
     }
   }
 
+  /**
+   * Automatically assigns a ticket to the least-loaded DEVELOPER in the project.
+   * 
+   * Algorithm:
+   * 1. Query all DEVELOPER users in the project (ordered by creation date for tie-breaking)
+   * 2. Count non-DONE tickets assigned to each developer
+   * 3. Select developer with minimum open ticket count (workload)
+   * 4. Break ties by user registration order (oldest first)
+   * 
+   * Edge Cases:
+   * - Returns null if no DEVELOPER users exist in the project
+   * - ADMIN users are excluded from auto-assignment
+   * - Only counts non-DONE tickets as part of workload
+   * 
+   * @param projectId - Project ID to search for available developers
+   * @returns The least-loaded Developer user, or null if none available
+   */
   private async autoAssignDeveloper(projectId: number): Promise<User | null> {
     const developers = await this.userRepository
       .createQueryBuilder('user')
@@ -183,7 +219,7 @@ export class TicketsService {
 
     const savedTicket = await this.ticketRepository.save(ticket);
 
-    // --- התוספת שלנו ---
+    
     if (userId) {
       await this.auditLogsService.logAction(
         AuditAction.CREATE, 
@@ -267,7 +303,7 @@ export class TicketsService {
 
   let priorityChanged = false;
   if (updateTicketDto.priority && updateTicketDto.priority !== oldPriority) {
-    ticket.isOverdue = false; // כפיית הסטטוס המבוקש לפי החוזה
+    ticket.isOverdue = false; 
     priorityChanged = true;
   }
 
@@ -476,7 +512,23 @@ async uploadAttachment(ticketId: number, file: Express.Multer.File): Promise<any
     return str;
   }
 
- 
+  /**
+   * Robustly parses CSV content handling quoted fields, escaped quotes, and line terminators.
+   * 
+   * Parsing Rules:
+   * - Commas and newlines inside quoted fields are treated as literal characters
+   * - Double quotes ("") inside quoted fields are unescaped to single quote (")
+   * - Handles both \n and \r\n line terminators
+   * - Strips whitespace from unquoted fields
+   * - Returns empty array for empty input
+   * 
+   * Edge Cases:
+   * - Partial rows with fewer columns than header are skipped during import
+   * - Empty lines are preserved as rows with single empty string
+   * 
+   * @param text - Raw CSV content as string
+   * @returns 2D array where each element is a row of string values
+   */
   private parseCSVRobust(text: string): string[][] {
     const result: string[][] = [];
     let row: string[] = [];
@@ -488,7 +540,7 @@ async uploadAttachment(ticketId: number, file: Express.Multer.File): Promise<any
       if (c === '"') {
         if (inQuotes && text[i + 1] === '"') {
           cur += '"';
-          i++; // Escape double quotes
+          i++;
         } else {
           inQuotes = !inQuotes;
         }
@@ -497,7 +549,7 @@ async uploadAttachment(ticketId: number, file: Express.Multer.File): Promise<any
         cur = '';
       } else if ((c === '\n' || c === '\r') && !inQuotes) {
         if (c === '\r' && text[i + 1] === '\n') {
-          i++; // Handle \r\n
+          i++;
         }
         if (cur !== '' || row.length > 0) {
           row.push(cur.trim());
@@ -536,6 +588,27 @@ async uploadAttachment(ticketId: number, file: Express.Multer.File): Promise<any
     return [headers.join(','), ...rows].join('\n');
   }
 
+  /**
+   * Imports tickets from CSV content with comprehensive validation and error handling.
+   * 
+   * CSV Format:
+   * - First row is header (required: "title", "type"; optional: "description", "status", "priority", "assigneeid")
+   * - Required columns: title, type
+   * - Rows with missing columns or empty titles are marked as failed
+   * - Only valid TicketStatus and TicketPriority enum values are accepted
+   * - assigneeId must be a valid integer if provided
+   * 
+   * Validation:
+   * - Returns error if required columns missing
+   * - Skips empty rows
+   * - Validates assigneeId format (integer)
+   * - Accumulates per-row errors without stopping batch
+   * - Tickets with invalid data are not saved (transaction per row)
+   * 
+   * @param projectId - Target project for all imported tickets
+   * @param csvContent - Raw CSV file content as string
+   * @returns Summary with count of created/failed and detailed error messages
+   */
   async importTicketsFromCsv(projectId: number, csvContent: string): Promise<{ created: number; failed: number; errors: string[] }> {
     const lines = this.parseCSVRobust(csvContent);
     if (lines.length <= 1) {
@@ -562,7 +635,6 @@ async uploadAttachment(ticketId: number, file: Express.Multer.File): Promise<any
       try {
         const values = lines[i];
         
-        // דילוג על שורות ריקות לחלוטין
         if (values.length === 1 && values[0] === '') continue;
 
         if (values.length < headers.length) {

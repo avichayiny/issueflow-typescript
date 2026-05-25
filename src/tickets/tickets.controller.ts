@@ -80,7 +80,7 @@ export class TicketsController {
   async update(
     @Param('ticketId', ParseIntPipe) ticketId: number,
     @Body() updateTicketDto: UpdateTicketDto,
-    @Req() req: any // <--- הוספנו
+    @Req() req: any 
   ) {
     return await this.ticketsService.update(ticketId, updateTicketDto, req.user.id);
   }

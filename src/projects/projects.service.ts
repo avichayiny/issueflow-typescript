@@ -11,6 +11,13 @@ import { UserRole } from '../users/entities/user.entity';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { AuditAction, AuditEntityType, AuditActor } from '../audit-logs/entities/audit-log.entity';
 
+/**
+ * ProjectsService
+ * 
+ * Manages project operations including creation, updates, soft deletion/restoration,
+ * and developer workload calculation. Integrates with audit logging for all
+ * state-changing operations.
+ */
 @Injectable()
 export class ProjectsService {
   constructor(
@@ -98,6 +105,28 @@ export class ProjectsService {
     await this.projectRepository.restore(id);
   }
 
+  /**
+   * Calculates and returns workload metrics for all DEVELOPER users in a project.
+   * 
+   * Algorithm:
+   * 1. Query all users with DEVELOPER role, ordered by creation date (seniority)
+   * 2. For each developer, count non-DONE tickets assigned within this project
+   * 3. Return sorted list by open ticket count (ascending)
+   * 
+   * Constraints:
+   * - Only DEVELOPER users are included (ADMIN users excluded)
+   * - Workload counts only non-DONE tickets as open work
+   * - Tied workloads maintain seniority order (oldest first)
+   * - Validates project exists before calculation
+   * 
+   * Use Cases:
+   * - Supports auto-assignment algorithm to identify least-loaded developers
+   * - Provides transparency into team capacity distribution
+   * 
+   * @param projectId - Project to calculate workload for
+   * @returns Array of developer workload objects sorted by open ticket count (ascending)
+   * @throws NotFoundException if project does not exist
+   */
   async getWorkload(projectId: number): Promise<Array<{ userId: number; username: string; openTicketCount: number }>> {
     const project = await this.findOne(projectId);
 
