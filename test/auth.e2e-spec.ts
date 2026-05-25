@@ -36,7 +36,6 @@ describe('Authentication Flow E2E', () => {
     const loginId = generateUniqueId();
 
     beforeAll(async () => {
-      // יצירת משתמש ייעודי לבדיקות הלוגין
       const res = await request(app.getHttpServer())
         .post('/users')
         .send({
@@ -92,5 +91,10 @@ describe('Authentication Flow E2E', () => {
         .post('/auth/logout')
         .expect(401);
     });
+  });
+  afterAll(async () => {
+    if (app) {
+      await app.close();
+    }
   });
 });

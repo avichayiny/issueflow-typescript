@@ -402,4 +402,9 @@ describe('TicketsController (E2E)', () => {
       expect(patchRes.body.isOverdue).toBe(false);
     });
   });
+  afterAll(async () => {
+    if (app) {
+      await app.close();
+    }
+  });
 });

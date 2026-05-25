@@ -6,6 +6,7 @@ import { Ticket } from '../tickets/entities/ticket.entity';
 import { User } from '../users/entities/user.entity';
 import { NotFoundException, BadRequestException } from '@nestjs/common';
 import { Repository } from 'typeorm';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
 
 describe('CommentsService', () => {
   let service: CommentsService;
@@ -38,6 +39,7 @@ describe('CommentsService', () => {
         { provide: getRepositoryToken(Comment), useValue: mockCommentRepository },
         { provide: getRepositoryToken(Ticket), useValue: mockTicketRepository },
         { provide: getRepositoryToken(User), useValue: mockUserRepository },
+        { provide: AuditLogsService, useValue: { logAction: jest.fn() } }
       ],
     }).compile();
 

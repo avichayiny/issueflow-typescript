@@ -92,4 +92,9 @@ describe('Audit Logs & Workload Auto-Assignment (E2E)', () => {
 
     expect(Array.isArray(logsRes.body)).toBe(true);
   });
+  afterAll(async () => {
+    if (app) {
+      await app.close();
+    }
+  });
 });

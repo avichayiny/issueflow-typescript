@@ -4,6 +4,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { User } from './entities/user.entity';
 import { NotFoundException } from '@nestjs/common';
 import { Repository } from 'typeorm';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
 
 describe('UsersService', () => {
   let service: UsersService;
@@ -23,6 +24,12 @@ describe('UsersService', () => {
         {
           provide: getRepositoryToken(User),
           useValue: mockUserRepository,
+        },
+        {
+          provide: AuditLogsService,
+          useValue: {
+            create: jest.fn(),
+          },
         },
       ],
     }).compile();

@@ -1,7 +1,23 @@
+## Executive Summary & Workflow
+
+This document contains the primary prompts used to architect, plan, and execute the IssueFlow backend system. 
+
+**Note on Iterative Development:** While this log captures the core interactions and major feature developments, numerous smaller, iterative prompts were used during the process for real-time debugging, syntax correction, and minor code refinements with the IDE assistant.
+
+### Project Roadmap
+The development was structured into 4 distinct phases to ensure a robust, test-driven implementation:
+* **Phase 0: Planning & Architecture** - Aligning on the skeleton structure, database configuration (TypeORM), and setting up the Git branch strategy.
+* **Phase 1: Foundation & Auth** - Implementing User management, roles, and securing the system with global JWT authentication.
+* **Phase 2: Core Domain** - Building the primary entities (Projects, Tickets, Comments), enforcing status transition rules, and implementing optimistic locking.
+* **Phase 3: Extended Features** - Developing complex logic including Audit Logs, Ticket Dependencies, Auto-Assignment (Workload), Auto-Escalation (Cron), CSV Export/Import, and @Mentions.
+* **Phase 4: Debugging & Refinement** - Addressing edge cases (physical file storage, robust CSV parsing), fixing DI issues in testing modules, and ensuring 100% pass rate for Unit and E2E tests.
+
+---
+
 # IssueFlow AI & Agent Interaction Log
 
 * **Primary Model Used:** Gemini 3.5 Flash/3.1 Pro (Architect & Prompt Engineering)
-* **IDE Assistant:** GitHub Copilot (Code Generation & Autocomplete)
+* **IDE Assistant:** GitHub Copilot (Code Generation & Autocomplete) - Claude Haiku 4.5
 
 # Phase 0: Architecture Alignment & Roadmap Planning
 
@@ -36,7 +52,7 @@ Please give me a clear structural breakdown of the skeleton's architecture, and 
 
 # Phase 1: user-auth
 
-**Prompt Given to Copilot ,model - Claude 4.5::**
+**Prompt Given to Copilot ,model - Claude 4.5:**
 "We are starting Phase 1 of the 'IssueFlow' project on the feature/user-auth branch. At this phase we will implement user managment and authentication.
 
 This is the instructions:
@@ -604,13 +620,17 @@ We have the endpoins by the contract in the controller file. please implement th
 Also write unit and e2e tests.
 "
 
+# Phase 4: Debugging, Code Refinement & Edge Cases
 
+**Prompt Given to AI, model - Gemini 3.1 Pro:**
+"I have run the unit and E2E tests and reviewed the requirements again. I noticed a few edge cases we missed:
+1. Physical File Storage: Currently, `TicketsController.uploadAttachment` only saves metadata. I need to update it using `multer`'s `diskStorage` to save the physical file to an `/uploads` directory, and `fs.unlink` to delete it when removed.
+2. Robust CSV Parsing: The current CSV import splits lines by `\n`, which breaks if a user description contains newlines inside quotes. I need a robust custom CSV lexer/parser function to fix this.
+3. Global Audit Logs: Currently, Audit Logs are only triggered for Auto-Assignment. I need to inject the `AuditLogsService` into `Projects`, `Users`, and `Comments` modules to track ALL CREATE, UPDATE, and DELETE actions by passing `@Req() req.user?.id`.
 
-# 🛠️ System Instructions & AI Skills Applied
+Please provide the targeted fixes for these three issues."
 
-To ensure high-quality code generation and strict compliance with the assignment guidelines, the following system rules and architectural constraints were enforced throughout the interactions:
-
-1. **Contract-First Enforcement:** The AI was explicitly instructed to prioritize the API contracts defined in `README.md` over generic NestJS patterns (e.g., matching custom route signatures like `POST /users/update/:userId`).
-2. **Strict Encapsulation:** Zero tolerance for sensitive data leakage. The AI was directed to verify that Entity definitions and interceptors/guards ensure the `password` field is never sent back over the network.
-3. **Framework Best Practices:** Leveraged NestJS dependency injection context for building isolated unit test metadata blocks, using `getRepositoryToken` to introduce clean unit double mocks instead of polluting the production database container.
-
+**Prompt Given to AI, model - Gemini 3.1 Pro:**
+"After injecting the AuditLogsService into the Users, Projects, and Comments services, my Unit Tests (`.spec.ts`) are failing with 'Nest can't resolve dependencies...'. 
+Also, some E2E tests are hanging with 'Jest did not exit one second after the test run has completed' due to the Cron Jobs.
+How do I properly mock the AuditLogsService in the testing modules using `jest.fn()`, and what

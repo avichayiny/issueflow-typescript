@@ -11,8 +11,8 @@ export class ProjectsController {
 
   @Post()
   @HttpCode(200) 
-  create(@Body() createProjectDto: CreateProjectDto) {
-    return this.projectsService.create(createProjectDto);
+  create(@Body() createProjectDto: CreateProjectDto, @Req() req: any) {
+    return this.projectsService.create(createProjectDto, req.user?.id);
   }
 
   @Get()
@@ -43,16 +43,19 @@ export class ProjectsController {
   @HttpCode(200)
   async update(
     @Param('projectId', ParseIntPipe) projectId: number, 
-    @Body() updateProjectDto: UpdateProjectDto
+    @Body() updateProjectDto: UpdateProjectDto, @Req() req: any
   ) {
-    await this.projectsService.update(projectId, updateProjectDto);
+    await this.projectsService.update(projectId, updateProjectDto, req.user?.id);
     
   }
 
   @Delete(':projectId')
   @HttpCode(200) 
-  async remove(@Param('projectId', ParseIntPipe) projectId: number) {
-    await this.projectsService.remove(projectId);
+  async remove(@Param('projectId', ParseIntPipe) projectId: number, @Req() req: any) {
+    if (req.user.role !== 'ADMIN') {
+      throw new ForbiddenException('Only administrators can delete projects');
+    }
+    await this.projectsService.remove(projectId, req.user?.id);
   }
 
   @Post(':projectId/restore')

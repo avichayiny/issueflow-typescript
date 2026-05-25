@@ -16,6 +16,7 @@ export enum AuditEntityType {
   PROJECT = 'PROJECT',
   TICKET = 'TICKET',
   COMMENT = 'COMMENT',
+  USER = 'USER',
 }
 
 export enum AuditActor {

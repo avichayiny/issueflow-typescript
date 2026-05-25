@@ -5,6 +5,13 @@ import { UsersService } from '../users/users.service';
 import { LoginDto } from './dto/login.dto';
 import { User } from '../users/entities/user.entity';
 
+/**
+ * AuthService
+ * 
+ * Handles user authentication via JWT tokens. Provides login endpoint with bcrypt
+ * password validation, JWT token generation, and user profile/validation queries.
+ * Supports stateless logout and integrates with UsersService for credential lookup.
+ */
 @Injectable()
 export class AuthService {
   constructor(
@@ -39,7 +46,6 @@ export class AuthService {
   }
 
   async logout(): Promise<void> {
-    // Stateless logout - no server-side action needed
     return;
   }
 
