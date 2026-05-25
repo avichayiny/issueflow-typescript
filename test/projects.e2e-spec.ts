@@ -137,4 +137,9 @@ describe('ProjectsController (E2E)', () => {
         .expect(200);
     });
   });
+  afterAll(async () => {
+    if (app) {
+      await app.close();
+    }
+  });
 });

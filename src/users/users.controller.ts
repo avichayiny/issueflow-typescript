@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Param, Delete, UseGuards, Query, ParseIntPipe, Inject, forwardRef, HttpCode } from '@nestjs/common';
+import { Controller, Get, Post, Body, Param, Delete, UseGuards, Query, ParseIntPipe, Inject, forwardRef, HttpCode, Req } from '@nestjs/common';
 import { UsersService } from './users.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
@@ -18,8 +18,8 @@ export class UsersController {
   @Public()
   @HttpCode(200)
   @Post()
-  create(@Body() createUserDto: CreateUserDto): Promise<User> {
-    return this.usersService.create(createUserDto);
+  create(@Body() createUserDto: CreateUserDto, @Req() req: any): Promise<User> {
+    return this.usersService.create(createUserDto, req.user?.id);
   }
 
   @Get()
@@ -48,13 +48,13 @@ export class UsersController {
   @Post('update/:userId')
   update(
     @Param('userId') userId: string,
-    @Body() updateUserDto: UpdateUserDto,
+    @Body() updateUserDto: UpdateUserDto,@Req() req: any
   ): Promise<void> {
-    return this.usersService.update(+userId, updateUserDto);
+    return this.usersService.update(+userId, updateUserDto, req.user?.id);
   }
 
   @Delete(':userId')
-  remove(@Param('userId') userId: string): Promise<void> {
-    return this.usersService.remove(+userId);
+  remove(@Param('userId') userId: string, @Req() req: any): Promise<void> {
+    return this.usersService.remove(+userId, req.user?.id);
   }
 }

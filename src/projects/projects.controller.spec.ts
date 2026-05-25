@@ -37,8 +37,11 @@ describe('ProjectsController', () => {
   describe('create', () => {
     it('should call service.create', async () => {
       const dto: CreateProjectDto = { name: 'New Project', ownerId: 1 };
-      const result = await controller.create(dto);
-      expect(service.create).toHaveBeenCalledWith(dto);
+      const mockReq = { user: { id: 1 } }; 
+      
+      const result = await controller.create(dto, mockReq); 
+      
+      expect(service.create).toHaveBeenCalledWith(dto, 1); 
       expect(result).toEqual({ id: 1, name: 'Test Project' });
     });
   });

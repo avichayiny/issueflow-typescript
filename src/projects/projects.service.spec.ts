@@ -6,6 +6,7 @@ import { User } from '../users/entities/user.entity';
 import { Ticket } from '../tickets/entities/ticket.entity';
 import { NotFoundException } from '@nestjs/common';
 import { Repository } from 'typeorm';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
 
 describe('ProjectsService', () => {
   let service: ProjectsService;
@@ -39,6 +40,10 @@ describe('ProjectsService', () => {
         {
           provide: getRepositoryToken(Ticket), 
           useValue: { createQueryBuilder: jest.fn() },
+        },
+        {
+          provide: AuditLogsService,
+          useValue: { logAction: jest.fn() },
         },
       ],
     }).compile();

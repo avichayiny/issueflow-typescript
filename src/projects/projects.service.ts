@@ -8,6 +8,8 @@ import { CreateProjectDto } from './dto/create-project.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
 import { TicketStatus } from '../tickets/entities/ticket-enums';
 import { UserRole } from '../users/entities/user.entity';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { AuditAction, AuditEntityType, AuditActor } from '../audit-logs/entities/audit-log.entity';
 
 @Injectable()
 export class ProjectsService {
@@ -18,9 +20,10 @@ export class ProjectsService {
     private readonly userRepository: Repository<User>,
     @InjectRepository(Ticket)
     private readonly ticketRepository: Repository<Ticket>,
+    private readonly auditLogsService: AuditLogsService,
   ) {}
 
-  async create(createProjectDto: CreateProjectDto): Promise<Project> {
+  async create(createProjectDto: CreateProjectDto, userId?: number): Promise<Project> {
     const owner = await this.userRepository.findOne({ where: { id: createProjectDto.ownerId } });
     if (!owner) {
       throw new NotFoundException(`User with ID ${createProjectDto.ownerId} not found`);
@@ -30,7 +33,10 @@ export class ProjectsService {
       ...createProjectDto,
       owner,
     });
-    return this.projectRepository.save(project);
+    const savedProject = await this.projectRepository.save(project);
+    
+    if (userId) await this.auditLogsService.logAction(AuditAction.CREATE, AuditEntityType.PROJECT, savedProject.id, userId, AuditActor.USER);
+    return savedProject;
   }
 
   async findAll(): Promise<Project[]> {
@@ -48,7 +54,7 @@ export class ProjectsService {
     return project;
   }
 
-  async update(id: number, updateProjectDto: UpdateProjectDto): Promise<Project> {
+  async update(id: number, updateProjectDto: UpdateProjectDto, userId?: number): Promise<Project> {
     const project = await this.findOne(id);
 
     if (updateProjectDto.ownerId) {
@@ -60,11 +66,13 @@ export class ProjectsService {
     }
 
     Object.assign(project, updateProjectDto);
+    if (userId) await this.auditLogsService.logAction(AuditAction.UPDATE, AuditEntityType.PROJECT, project.id, userId, AuditActor.USER);
     return this.projectRepository.save(project);
   }
 
-  async remove(id: number): Promise<void> {
+  async remove(id: number, userId?: number): Promise<void> {
     const project = await this.findOne(id);
+    if (userId) await this.auditLogsService.logAction(AuditAction.DELETE, AuditEntityType.PROJECT, project.id, userId, AuditActor.USER);
     await this.projectRepository.softDelete(project.id);
   }
 

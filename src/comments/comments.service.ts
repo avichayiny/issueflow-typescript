@@ -6,6 +6,8 @@ import { Ticket } from '../tickets/entities/ticket.entity';
 import { User } from '../users/entities/user.entity';
 import { CreateCommentDto } from './dto/create-comment.dto';
 import { UpdateCommentDto } from './dto/update-comment.dto';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { AuditAction, AuditEntityType, AuditActor } from '../audit-logs/entities/audit-log.entity';
 
 @Injectable()
 export class CommentsService {
@@ -16,6 +18,7 @@ export class CommentsService {
     private readonly ticketRepository: Repository<Ticket>,
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
+    private readonly auditLogsService: AuditLogsService,
   ) {}
 
   private extractMentions(content: string): string[] {
@@ -43,7 +46,7 @@ export class CommentsService {
       .getMany();
   }
 
-  async create(ticketId: number, createCommentDto: CreateCommentDto): Promise<Comment> {
+  async create(ticketId: number, createCommentDto: CreateCommentDto, userId?: number): Promise<Comment> {
     const ticket = await this.ticketRepository.findOne({ where: { id: ticketId } });
     if (!ticket) {
       throw new NotFoundException(`Ticket with ID ${ticketId} not found`);
@@ -73,6 +76,8 @@ export class CommentsService {
       await this.commentRepository.save(savedComment);
     }
 
+    if (userId) await this.auditLogsService.logAction(AuditAction.CREATE, AuditEntityType.COMMENT, savedComment.id, userId, AuditActor.USER);
+
     return this.commentRepository.findOne({
       where: { id: savedComment.id },
       relations: ['author', 'mentionedUsers'],
@@ -92,7 +97,7 @@ export class CommentsService {
     });
   }
 
-  async update(commentId: number, updateCommentDto: UpdateCommentDto): Promise<Comment> {
+  async update(commentId: number, updateCommentDto: UpdateCommentDto, userId?: number): Promise<Comment> {
     const comment = await this.commentRepository.findOne({
       where: { id: commentId },
       relations: ['mentionedUsers'],
@@ -108,6 +113,8 @@ export class CommentsService {
     const mentionedUsers = await this.findUsersByMentions(mentionedUsernames);
     comment.mentionedUsers = mentionedUsers;
 
+if (userId) await this.auditLogsService.logAction(AuditAction.UPDATE, AuditEntityType.COMMENT, comment.id, userId, AuditActor.USER);
+
     try {
       await this.commentRepository.save(comment);
       return this.commentRepository.findOne({
@@ -119,11 +126,12 @@ export class CommentsService {
     }
   }
 
-  async remove(commentId: number): Promise<void> {
+  async remove(commentId: number, userId?: number): Promise<void> {
     const comment = await this.commentRepository.findOne({ where: { id: commentId } });
     if (!comment) {
       throw new NotFoundException(`Comment with ID ${commentId} not found`);
     }
+    if (userId) await this.auditLogsService.logAction(AuditAction.DELETE, AuditEntityType.COMMENT, comment.id, userId, AuditActor.USER);
     await this.commentRepository.remove(comment);
   }
 

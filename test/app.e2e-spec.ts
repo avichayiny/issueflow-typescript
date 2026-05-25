@@ -20,5 +20,10 @@ describe('AppController (e2e)', () => {
       .get('/')
       .expect(200)
       .expect('IssueFlow is running!');
-  });
+  })
+  afterAll(async () => {
+    if (app) {
+      await app.close();
+    }
+  });;
 });

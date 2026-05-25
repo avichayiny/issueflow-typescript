@@ -209,4 +209,9 @@ describe('Users Management E2E', () => {
       expect(mentionObj).not.toHaveProperty('password'); 
     });
   });
+  afterAll(async () => {
+    if (app) {
+      await app.close();
+    }
+  });
 });

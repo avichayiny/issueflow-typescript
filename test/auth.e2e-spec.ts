@@ -93,4 +93,9 @@ describe('Authentication Flow E2E', () => {
         .expect(401);
     });
   });
+  afterAll(async () => {
+    if (app) {
+      await app.close();
+    }
+  });
 });
